@@ -129,7 +129,7 @@ class AchieveSystemStore {
                 var query = [URLQueryItem(name: "cursor", value: String(cursor)), URLQueryItem(name: "limit", value: "500")]
                 if let accountID { query.append(URLQueryItem(name: "account_id", value: String(accountID))) }
                 if let until { query.append(URLQueryItem(name: "until", value: String(until))) }
-                let page: PracticeSessionSyncPage = try await WorkersAPI.get(
+                let page: PracticeSessionSyncPage = try await RequestAPI.get(
                     "sync_practice_sessions", queryItems: query, authorizationToken: sessionToken
                 )
                 guard token == loadToken, sessionToken == AppleAccountStore.savedSessionToken else { return }
@@ -638,7 +638,7 @@ class AchieveSystemStore {
         guard let sessionToken = AppleAccountStore.savedSessionToken else { return }
 
         do {
-            try await WorkersAPI.post("delete_practice_session", body: [ "id": id ], authorizationToken: sessionToken)
+            try await RequestAPI.post("delete_practice_session", body: [ "id": id ], authorizationToken: sessionToken)
             guard sessionToken == AppleAccountStore.savedSessionToken else { return }
             loadToken += 1
             isRefreshing = false

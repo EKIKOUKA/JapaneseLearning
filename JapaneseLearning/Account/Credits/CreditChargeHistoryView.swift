@@ -47,7 +47,7 @@ struct CreditChargeHistoryView: View {
         .task {
             if entries.isEmpty {
                 do {
-                    entries = try await WorkersAPI.get("credits/charge_history", requiresAuthentication: true)
+                    entries = try await RequestAPI.get("credits/charge_history", requiresAuthentication: true)
                     withAnimation(.easeIn(duration: 0.15)) {
                         isReady = true
                     }

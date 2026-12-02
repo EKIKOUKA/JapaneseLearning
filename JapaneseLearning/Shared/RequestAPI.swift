@@ -1,5 +1,5 @@
 //
-//  WorkersAPI.swift
+//  RequestAPI.swift
 //  JapaneseLearning
 //
 //  Created by 宇都宮　誠 on 2026/02/28.
@@ -7,7 +7,7 @@
 
 import UIKit
 
-enum WorkersAPI {
+enum RequestAPI {
     /// バックグラウンド同期や定期更新では、このタスク内のエラー表示を抑制できる。
     @TaskLocal static var reportsErrors = true
 
@@ -39,7 +39,7 @@ enum WorkersAPI {
         }
         guard !(presenter is UIAlertController) else { return }
 
-        let apiError = error as? WorkersAPIError
+        let apiError = error as? RequestAPIError
         let title = apiError?.statusCode == 402 ? "クレジット残高が不足しています" : "エラー"
         let message = apiError?.errorDescription ?? "通信に失敗しました。しばらくしてからもう一度お試しください。"
 
@@ -93,13 +93,13 @@ enum WorkersAPI {
                         guard let result = event.response else { throw URLError(.cannotParseResponse) }
                         return result
                     case "error":
-                        throw WorkersAPIError.httpStatus(502, event.error)
+                        throw RequestAPIError.httpStatus(502, event.error)
                     default:
                         break
                 }
             }
 
-            throw WorkersAPIError.httpStatus(502, "通信が中断されました。同じリクエストで再確認してください。")
+            throw RequestAPIError.httpStatus(502, "通信が中断されました。同じリクエストで再確認してください。")
         }
     }
 
@@ -123,7 +123,7 @@ enum WorkersAPI {
         }
 
         if required && (resolvedToken?.isEmpty ?? true) {
-            throw WorkersAPIError.httpStatus(401, "Apple でログインしてください。")
+            throw RequestAPIError.httpStatus(401, "Apple でログインしてください。")
         }
 
         if let resolvedToken {
@@ -225,7 +225,7 @@ enum WorkersAPI {
                 }
 
                 guard http.statusIsSuccessful else {
-                    throw WorkersAPIError.httpStatus(http.statusCode, failureMessage)
+                    throw RequestAPIError.httpStatus(http.statusCode, failureMessage)
                 }
 
                 return try JSONDecoder().decode(T.self, from: data)
@@ -234,13 +234,11 @@ enum WorkersAPI {
                     throw error
                 }
 
-                if let error = error as? WorkersAPIError { throw error }
-                throw WorkersAPIError.httpStatus(0, failureMessage)
+                if let error = error as? RequestAPIError { throw error }
+                throw RequestAPIError.httpStatus(0, failureMessage)
             }
         }
     }
-
-
 }
 
 extension URLRequest {
@@ -282,17 +280,17 @@ extension URLResponse {
 
         guard httpResponse.statusIsSuccessful else {
             print("❌ Cloudflare Workers HTTP Error Code: \(httpResponse.statusCode)")
-            let message = (try? JSONDecoder().decode(WorkersAPIErrorBody.self, from: data).error)
-            throw WorkersAPIError.httpStatus(httpResponse.statusCode, message)
+            let message = (try? JSONDecoder().decode(RequestAPIErrorBody.self, from: data).error)
+            throw RequestAPIError.httpStatus(httpResponse.statusCode, message)
         }
     }
 }
 
-private struct WorkersAPIErrorBody: Decodable {
+private struct RequestAPIErrorBody: Decodable {
     let error: String?
 }
 
-enum WorkersAPIError: LocalizedError {
+enum RequestAPIError: LocalizedError {
     case httpStatus(Int, String?)
 
     var statusCode: Int {

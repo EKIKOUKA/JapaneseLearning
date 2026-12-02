@@ -23,6 +23,7 @@ struct PrivacyPolicyView: View {
             .padding()
         }
         .navigationTitle("プライバシーポリシー")
+        .navigationBarTitleDisplayMode(.large)
     }
 
     private func privacySection(_ title: String, _ text: String) -> some View {

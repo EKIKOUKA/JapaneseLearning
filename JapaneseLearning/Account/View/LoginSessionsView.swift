@@ -77,7 +77,7 @@ struct LoginSessionsView: View {
         defer { isLoading = false }
         
         do {
-            sessions = try await WorkersAPI.get("user/sessions", requiresAuthentication: true)
+            sessions = try await RequestAPI.get("user/sessions", requiresAuthentication: true)
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
@@ -90,7 +90,7 @@ struct LoginSessionsView: View {
         defer { isRevoking = false }
         
         do {
-            try await WorkersAPI.post(
+            try await RequestAPI.post(
                 "user/sessions/revoke",
                 body: ["id": session.id],
                 requiresAuthentication: true

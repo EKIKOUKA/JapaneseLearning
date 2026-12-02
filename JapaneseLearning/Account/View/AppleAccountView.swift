@@ -41,13 +41,23 @@ struct AppleAccountView: View {
                     }
                 }
 
-                Section("プライバシーポリシー") {
+                Section("アプリ情報") {
                     NavigationLink("プライバシーポリシー") {
                         PrivacyPolicyView()
                     }
+                    NavigationLink("ライセンス") {
+                        LicensesView()
+                    }
+                    AppVersionCheckView()
                 }
 
                 if accountStore.isSignedIn {
+                    Section("サポート") {
+                        NavigationLink("ご意見・提案・要望") {
+
+                        }
+                    }
+
                     Section("アカウント管理") {
                         NavigationLink("ログイン中の端末") {
                             LoginSessionsView()

@@ -85,24 +85,24 @@ class VideoStore {
         saveVideoCache()
     }
 
-    // MARK: - Video CRUD Operations (Server Sync with WorkersAPI)
+    // MARK: - Video CRUD Operations (Server Sync with RequestAPI)
     @MainActor
     func fetchVideos() async {
         let owner = cacheOwnerID
         guard owner != nil, let sessionToken = AppleAccountStore.savedSessionToken else { return }
         do {
-            let fetchedCategories: [PlaylistCategory] = try await WorkersAPI.get("fetch_playlist_categories", authorizationToken: sessionToken, requiresAuthentication: true)
+            let fetchedCategories: [PlaylistCategory] = try await RequestAPI.get("fetch_playlist_categories", authorizationToken: sessionToken, requiresAuthentication: true)
             guard cacheOwnerID == owner, !Task.isCancelled else { return }
             self.playlistCategories = fetchedCategories.sorted {
                 $0.sortOrder < $1.sortOrder
             }
             savePlaylistCategoriesCache()
 
-            let skipWords: VideoSubtitleSkipWords = try await WorkersAPI.get("config/video_subtitle_skip_words", authorizationToken: sessionToken, requiresAuthentication: true)
+            let skipWords: VideoSubtitleSkipWords = try await RequestAPI.get("config/video_subtitle_skip_words", authorizationToken: sessionToken, requiresAuthentication: true)
 
             guard cacheOwnerID == owner, !Task.isCancelled else { return }
             self.videoSubtitleSkipWords = skipWords
-            let freshVideos: [VideoItem] = try await WorkersAPI.get("fetch_videos", authorizationToken: sessionToken, requiresAuthentication: true)
+            let freshVideos: [VideoItem] = try await RequestAPI.get("fetch_videos", authorizationToken: sessionToken, requiresAuthentication: true)
             guard cacheOwnerID == owner, !Task.isCancelled else { return }
             withAnimation(.easeIn(duration: 0.5)) {
                 self.videos = freshVideos
@@ -133,7 +133,7 @@ class VideoStore {
     func updateVideo(_ video: VideoItem) async {
         let owner = cacheOwnerID
         do {
-            try await WorkersAPI.post("update_video", body: video, requiresAuthentication: true)
+            try await RequestAPI.post("update_video", body: video, requiresAuthentication: true)
             guard cacheOwnerID == owner else { return }
             upsertVideoLocally(video, animated: false)
         } catch {
@@ -145,7 +145,7 @@ class VideoStore {
     func updateVideoAspectRatio(_ video: VideoItem) {
         Task {
             do {
-                try await WorkersAPI.post("update_video_aspect_ratio", body: video, requiresAuthentication: true)
+                try await RequestAPI.post("update_video_aspect_ratio", body: video, requiresAuthentication: true)
                 print("✅ aspectRatio Update Success")
                 if let index = videos.firstIndex(where: { $0.id == video.id }) {
                     videos[index] = video
@@ -160,7 +160,7 @@ class VideoStore {
 
     // MARK: - Video Details & Captions Fetching
     func fetchVideoSources(_ videoID: String) async throws -> VideoData {
-        let video_decoded: VideoResponse = try await WorkersAPI.get(
+        let video_decoded: VideoResponse = try await RequestAPI.get(
             "get_video",
             queryItems: [
                 URLQueryItem(
@@ -183,7 +183,7 @@ class VideoStore {
     }
 
     func fetchCaptions(from url: URL) async throws -> [CaptionLine] {
-        try await WorkersAPI.getExternalJSON(from: url, failureMessage: "字幕を読み込めませんでした。")
+        try await RequestAPI.getExternalJSON(from: url, failureMessage: "字幕を読み込めませんでした。")
     }
 
     // MARK: - Analytics & Study Practice Session Sync
@@ -207,7 +207,7 @@ class VideoStore {
         )
 
         do {
-            try await WorkersAPI.post("update_practice_session", body: payload, authorizationToken: sessionToken)
+            try await RequestAPI.post("update_practice_session", body: payload, authorizationToken: sessionToken)
         } catch {
             print("❌ practice session sync failed:", error)
         }

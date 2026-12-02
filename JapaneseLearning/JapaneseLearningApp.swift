@@ -33,12 +33,12 @@ struct JapaneseLearningApp: App {
                 .environment(videoStore)
                 .environment(appleAccountStore)
                 .task(id: appleAccountStore.userID) {
-                    await WorkersAPI.$reportsErrors.withValue(false) {
+                    await RequestAPI.$reportsErrors.withValue(false) {
                         await videoStore.accountChanged(to: appleAccountStore.userID)
                     }
                 }
                 .task(id: apnsTokenStore.token) {
-                    await WorkersAPI.$reportsErrors.withValue(false) {
+                    await RequestAPI.$reportsErrors.withValue(false) {
                         await appleAccountStore.syncAPNsDeviceToken()
                     }
                 }
