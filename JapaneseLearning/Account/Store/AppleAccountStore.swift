@@ -129,7 +129,7 @@ final class AppleAccountStore {
     }
 
     func loadCreditProducts() async throws {
-        let catalog: CreditProductCatalog = try await WorkersAPI.get("credit_products", requiresAuthentication: true)
+        let catalog: CreditProductCatalog = try await RequestAPI.get("credit_products", requiresAuthentication: true)
         creditProducts = catalog.products
     }
 
@@ -146,7 +146,7 @@ final class AppleAccountStore {
     func stripeTestConfiguration() async throws -> StripeTestConfiguration {
         guard let sessionToken, isSignedIn else { throw URLError(.userAuthenticationRequired) }
         
-        return try await WorkersAPI.postForResponse(
+        return try await RequestAPI.postForResponse(
             "payments/stripe/config",
             body: [String: String](),
             authorizationToken: sessionToken
@@ -180,7 +180,7 @@ final class AppleAccountStore {
     private func automaticChargeAPI<Body: Encodable, Result: Decodable>(_ path: String, body: Body) async throws -> Result {
         guard let sessionToken, isSignedIn else { throw URLError(.userAuthenticationRequired) }
         
-        return try await WorkersAPI.postForResponse(
+        return try await RequestAPI.postForResponse(
             "payments/stripe/auto/\(path)",
             body: body,
             authorizationToken: sessionToken
@@ -190,7 +190,7 @@ final class AppleAccountStore {
     func createStripeTestIntent(credits: Int, requestID: String) async throws -> StripeTestIntent {
         guard let sessionToken, isSignedIn else { throw URLError(.userAuthenticationRequired) }
         
-        return try await WorkersAPI.postForResponse(
+        return try await RequestAPI.postForResponse(
             "payments/stripe/create",
             body: StripeTestCreateRequest(credits: credits, requestID: requestID),
             authorizationToken: sessionToken
@@ -201,7 +201,7 @@ final class AppleAccountStore {
     func reconcileStripeTestPayments() async throws -> CreditChargeResponse {
         guard let sessionToken, isSignedIn else { throw URLError(.userAuthenticationRequired) }
         let initialBalanceRevision = balanceRevision
-        let response: CreditChargeResponse = try await WorkersAPI.postForResponse(
+        let response: CreditChargeResponse = try await RequestAPI.postForResponse(
             "payments/stripe/reconcile",
             body: [String: String](),
             authorizationToken: sessionToken
@@ -271,7 +271,7 @@ final class AppleAccountStore {
             }
 
             do {
-                let response: CreditChargeResponse = try await WorkersAPI.postForResponse(
+                let response: CreditChargeResponse = try await RequestAPI.postForResponse(
                     "user/credit_charge",
                     body: CreditChargeRequest(signedTransaction: verificationResult.jwsRepresentation),
                     authorizationToken: sessionToken
@@ -343,13 +343,13 @@ final class AppleAccountStore {
         do {
             let request = try makeAppleLoginRequest(from: credential, hashedNonce: hashedNonce)
 
-            let response: AppleLoginResponse = try await WorkersAPI.postForResponse(
+            let response: AppleLoginResponse = try await RequestAPI.postForResponse(
                 "auth/apple_login",
                 body: request
             )
 
             guard AppleSessionKeychain.save(response.sessionToken) else {
-                try? await WorkersAPI.post(
+                try? await RequestAPI.post(
                     "user/logout",
                     body: EmptyRequest(),
                     authorizationToken: response.sessionToken
@@ -403,7 +403,7 @@ final class AppleAccountStore {
         do {
             let requestedBalanceRevision = balanceRevision
             let requestedGoalRevision = goalRevision
-            let profile: AppleAccountProfile = try await WorkersAPI.get(
+            let profile: AppleAccountProfile = try await RequestAPI.get(
                 "users",
                 authorizationToken: sessionToken
             )
@@ -423,7 +423,7 @@ final class AppleAccountStore {
         } catch {
             guard self.sessionToken == sessionToken, !isManagingAccount else { return }
 
-            if let apiError = error as? WorkersAPIError, apiError.statusCode == 401 {
+            if let apiError = error as? RequestAPIError, apiError.statusCode == 401 {
                 clearLocalSession()
             }
             signInError = error.localizedDescription
@@ -438,7 +438,7 @@ final class AppleAccountStore {
 
         do {
             if let sessionToken {
-                try await WorkersAPI.post(
+                try await RequestAPI.post(
                     "user/logout",
                     body: APNsDeviceTokenRequest(deviceToken: APNsTokenStore.shared.token),
                     authorizationToken: sessionToken
@@ -466,7 +466,7 @@ final class AppleAccountStore {
         defer { isManagingAccount = false }
 
         do {
-            let response: AppleAccountDeletionResponse = try await WorkersAPI.postForResponse(
+            let response: AppleAccountDeletionResponse = try await RequestAPI.postForResponse(
                 "user/delete_account",
                 body: EmptyRequest(),
                 authorizationToken: sessionToken
@@ -495,17 +495,17 @@ final class AppleAccountStore {
 
     func saveDailyPracticeGoal(_ minutes: Int) async throws {
         guard isSignedIn, let sessionToken else {
-            throw WorkersAPIError.httpStatus(401, "Apple でログインしてください。")
+            throw RequestAPIError.httpStatus(401, "Apple でログインしてください。")
         }
         
         guard (1...480).contains(minutes), !isAccountOperationBlocked else {
-            throw WorkersAPIError.httpStatus(400, "目標は 1〜480 分で設定してください。処理中の場合はしばらくお待ちください。")
+            throw RequestAPIError.httpStatus(400, "目標は 1〜480 分で設定してください。処理中の場合はしばらくお待ちください。")
         }
         
         isSavingDailyPracticeGoal = true
         defer { isSavingDailyPracticeGoal = false }
         
-        let settings: PracticeGoalSettings = try await WorkersAPI.postForResponse(
+        let settings: PracticeGoalSettings = try await RequestAPI.postForResponse(
             "user/practice_goal",
             body: PracticeGoalSettings(dailyPracticeGoalMinutes: minutes),
             authorizationToken: sessionToken
@@ -524,7 +524,7 @@ final class AppleAccountStore {
         guard isSignedIn, let sessionToken, let token = APNsTokenStore.shared.token else { return }
 
         do {
-            try await WorkersAPI.post(
+            try await RequestAPI.post(
                 "user/apns_device_token",
                 body: APNsDeviceTokenRequest(deviceToken: token),
                 authorizationToken: sessionToken
@@ -541,10 +541,10 @@ final class AppleAccountStore {
         onDelta: @MainActor (String) -> Void = { _ in }
     ) async throws -> AIExplanationResponse {
         guard isSignedIn, let sessionToken else {
-            throw WorkersAPIError.httpStatus(401, "アカウントタブから Apple でログインしてください。")
+            throw RequestAPIError.httpStatus(401, "アカウントタブから Apple でログインしてください。")
         }
 
-        let response = try await WorkersAPI.streamAIExplanation(
+        let response = try await RequestAPI.streamAIExplanation(
             body: AIExplanationRequest(
                 question: question.text,
                 mode: question.mode,

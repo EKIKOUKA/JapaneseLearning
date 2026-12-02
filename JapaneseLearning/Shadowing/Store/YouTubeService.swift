@@ -68,7 +68,7 @@ struct YouTubeService {
 
     static func fetchChannel(channelURL: String) async throws -> ChannelInfo {
         guard let filter = channelFilter(from: channelURL) else { throw URLError(.badURL) }
-        let result: UploadsPlaylistResponse = try await WorkersAPI.get(
+        let result: UploadsPlaylistResponse = try await RequestAPI.get(
             "youtube/channels", queryItems: [filter], requiresAuthentication: true
         )
 
@@ -140,7 +140,7 @@ struct YouTubeService {
         let fallbackURL = r2CoverURL(for: videoID)
 
         do {
-            let decoded: YouTubeVideoResponse = try await WorkersAPI.get(
+            let decoded: YouTubeVideoResponse = try await RequestAPI.get(
                 "youtube/videos", queryItems: [.init(name: "id", value: videoID)], requiresAuthentication: true
             )
 
@@ -166,7 +166,7 @@ struct YouTubeService {
             )
         }
         
-        return try await WorkersAPI.get("youtube/playlistItems", queryItems: query, requiresAuthentication: true)
+        return try await RequestAPI.get("youtube/playlistItems", queryItems: query, requiresAuthentication: true)
     }
 
     /// 再生リストのメタ情報（タイトルや著者）を取得
@@ -189,6 +189,6 @@ struct YouTubeService {
             )
         }
         
-        return try await WorkersAPI.get("youtube/playlists", queryItems: query, requiresAuthentication: true)
+        return try await RequestAPI.get("youtube/playlists", queryItems: query, requiresAuthentication: true)
     }
 }

@@ -22,7 +22,7 @@ class GrammarStore {
         self.isReady = false
 
         do {
-            self.grammars = try await WorkersAPI.get(
+            self.grammars = try await RequestAPI.get(
                 "fetch_grammars",
                 queryItems: [
                     URLQueryItem(
@@ -53,7 +53,7 @@ class GrammarStore {
         ]
 
         do {
-            try await WorkersAPI.postRaw(
+            try await RequestAPI.postRaw(
                 "grammars_toggle_important",
                 body: updatedItem,
                 requiresAuthentication: true
@@ -75,7 +75,7 @@ class GrammarStore {
         ]
 
         do {
-            try await WorkersAPI.postRaw(
+            try await RequestAPI.postRaw(
                 "grammars_toggle_marked",
                 body: updatedItem,
                 requiresAuthentication: true
@@ -90,7 +90,7 @@ class GrammarStore {
         grammars.append(addItem)
 
         do {
-            try await WorkersAPI.post("add_grammars", body: addItem, requiresAuthentication: true)
+            try await RequestAPI.post("add_grammars", body: addItem, requiresAuthentication: true)
         } catch {
             print("❌ Add failed:", error)
             grammars.removeAll { $0.id == addItem.id }
@@ -104,7 +104,7 @@ class GrammarStore {
         grammars[index] = updatedItem
 
         do {
-            try await WorkersAPI.post("update_grammars", body: updatedItem, requiresAuthentication: true)
+            try await RequestAPI.post("update_grammars", body: updatedItem, requiresAuthentication: true)
         } catch {
             print("❌ Update failed:", error)
             grammars[index] = original

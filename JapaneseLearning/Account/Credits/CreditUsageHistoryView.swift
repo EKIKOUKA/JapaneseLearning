@@ -35,7 +35,7 @@ struct CreditUsageHistoryView: View {
         .task {
             if entries.isEmpty {
                 do {
-                    entries = try await WorkersAPI.get("credits/usage_history", requiresAuthentication: true)
+                    entries = try await RequestAPI.get("credits/usage_history", requiresAuthentication: true)
                     withAnimation(.easeIn(duration: 0.15)) {
                         isReady = true
                     }

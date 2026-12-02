@@ -108,7 +108,7 @@ struct VideoAISheet: View {
                         break
                     }
                     
-                    await WorkersAPI.$reportsErrors.withValue(false) { await refresh() }
+                    await RequestAPI.$reportsErrors.withValue(false) { await refresh() }
                 }
             }
         }
@@ -124,7 +124,7 @@ struct VideoAISheet: View {
             if mode == .segmentation {
                 body["provider"] = settingsStore.AIProvider
             }
-            quote = try await WorkersAPI.postForResponse(
+            quote = try await RequestAPI.postForResponse(
                 "video_ai/quote",
                 body: body,
                 requiresAuthentication: true
@@ -142,7 +142,7 @@ struct VideoAISheet: View {
         defer { busy = false }
 
         do {
-            let result: VideoAIJob = try await WorkersAPI.postForResponse(
+            let result: VideoAIJob = try await RequestAPI.postForResponse(
                 "video_ai/start",
                 body: ["video_id": video.id, "quote_id": quote.id],
                 requiresAuthentication: true
@@ -155,7 +155,7 @@ struct VideoAISheet: View {
 
     private func refresh() async {
         do {
-            let status: VideoAIStatus = try await WorkersAPI.get(
+            let status: VideoAIStatus = try await RequestAPI.get(
                 "video_ai/status",
                 queryItems: [
                     URLQueryItem(
@@ -168,7 +168,7 @@ struct VideoAISheet: View {
             
             let becameComplete = job?.status == "pending" && status.job?.status == "completed"
             job = status.job
-            versions = try await WorkersAPI.get(
+            versions = try await RequestAPI.get(
                 "video_ai/versions",
                 queryItems: [
                     URLQueryItem(
@@ -193,7 +193,7 @@ struct VideoAISheet: View {
         defer { busy = false }
 
         do {
-            try await WorkersAPI.post(
+            try await RequestAPI.post(
                 "video_ai/select_version",
                 body: [
                     "video_id": video.id,

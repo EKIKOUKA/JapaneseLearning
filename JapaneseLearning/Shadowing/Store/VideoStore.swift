@@ -115,7 +115,7 @@ class VideoStore {
 
         do {
             // 字幕と動画はバックエンドの自宅ダウンロードノードで取得する。
-            try await WorkersAPI.post(
+            try await RequestAPI.post(
                 "add_video",
                 body: VideoItemAddRequest(
                     video: video,
@@ -133,24 +133,24 @@ class VideoStore {
         }
     }
 
-    // MARK: - Video CRUD Operations (Server Sync with WorkersAPI)
+    // MARK: - Video CRUD Operations (Server Sync with RequestAPI)
     @MainActor
     func fetchVideos() async {
         let owner = cacheOwnerID
         guard owner != nil, let sessionToken = AppleAccountStore.savedSessionToken else { return }
         do {
-            let fetchedCategories: [PlaylistCategory] = try await WorkersAPI.get("fetch_playlist_categories", authorizationToken: sessionToken, requiresAuthentication: true)
+            let fetchedCategories: [PlaylistCategory] = try await RequestAPI.get("fetch_playlist_categories", authorizationToken: sessionToken, requiresAuthentication: true)
             guard cacheOwnerID == owner, !Task.isCancelled else { return }
             self.playlistCategories = fetchedCategories.sorted {
                 $0.sortOrder < $1.sortOrder
             }
             savePlaylistCategoriesCache()
 
-            let skipWords: VideoSubtitleSkipWords = try await WorkersAPI.get("config/video_subtitle_skip_words", authorizationToken: sessionToken, requiresAuthentication: true)
+            let skipWords: VideoSubtitleSkipWords = try await RequestAPI.get("config/video_subtitle_skip_words", authorizationToken: sessionToken, requiresAuthentication: true)
 
             guard cacheOwnerID == owner, !Task.isCancelled else { return }
             self.videoSubtitleSkipWords = skipWords
-            let freshVideos: [VideoItem] = try await WorkersAPI.get("fetch_videos", authorizationToken: sessionToken, requiresAuthentication: true)
+            let freshVideos: [VideoItem] = try await RequestAPI.get("fetch_videos", authorizationToken: sessionToken, requiresAuthentication: true)
             guard cacheOwnerID == owner, !Task.isCancelled else { return }
             let freshIDs = Set(freshVideos.map(\.id))
             let localImports = self.videos.filter { self.pendingVideoIDs.contains($0.id) && !freshIDs.contains($0.id) }
@@ -198,7 +198,7 @@ class VideoStore {
             var thumbnailSaved = false
 
             do {
-                let data = try await WorkersAPI.getData(from: thumbnailURL)
+                let data = try await RequestAPI.getData(from: thumbnailURL)
                 try AppGroupThumbnailStorage.save(data, for: video.id)
                 thumbnailSaved = true
             } catch {
@@ -240,7 +240,7 @@ class VideoStore {
     func updateVideo(_ video: VideoItem) async {
         let owner = cacheOwnerID
         do {
-            try await WorkersAPI.post("update_video", body: video, requiresAuthentication: true)
+            try await RequestAPI.post("update_video", body: video, requiresAuthentication: true)
             guard cacheOwnerID == owner else { return }
             upsertVideoLocally(video, animated: false)
         } catch {
@@ -252,7 +252,7 @@ class VideoStore {
     func updateVideoAspectRatio(_ video: VideoItem) {
         Task {
             do {
-                try await WorkersAPI.post("update_video_aspect_ratio", body: video, requiresAuthentication: true)
+                try await RequestAPI.post("update_video_aspect_ratio", body: video, requiresAuthentication: true)
                 print("✅ aspectRatio Update Success")
                 if let index = videos.firstIndex(where: { $0.id == video.id }) {
                     videos[index] = video
@@ -270,7 +270,7 @@ class VideoStore {
     @discardableResult
     func deleteVideo(_ id: String) async -> Bool {
         do {
-            try await WorkersAPI.post("delete_video", body: ["id": id], requiresAuthentication: true)
+            try await RequestAPI.post("delete_video", body: ["id": id], requiresAuthentication: true)
 
             if let index = videos.firstIndex(where: { $0.id == id }) {
                 videos.remove(at: index)
@@ -290,7 +290,7 @@ class VideoStore {
         }
     }
 
-    // MARK: - Playlist Operations (Server Sync with WorkersAPI)
+    // MARK: - Playlist Operations (Server Sync with RequestAPI)
     @MainActor
     func fetchVideoPlaylist() async {
         let owner = cacheOwnerID
@@ -298,7 +298,7 @@ class VideoStore {
         videoListIsReady = false
 
         do {
-            let playlists: [PlaylistListItem] = try await WorkersAPI.get("fetch_video_playlist", authorizationToken: sessionToken, requiresAuthentication: true)
+            let playlists: [PlaylistListItem] = try await RequestAPI.get("fetch_video_playlist", authorizationToken: sessionToken, requiresAuthentication: true)
             guard cacheOwnerID == owner, !Task.isCancelled else { return }
             self.videoList = playlists
             try? await Task.sleep(for: .seconds(0.1))
@@ -314,7 +314,7 @@ class VideoStore {
     @MainActor
     func addVideoPlaylist(_ video: PlaylistListItem) async {
         do {
-            try await WorkersAPI.post("add_video_playlist", body: video, requiresAuthentication: true)
+            try await RequestAPI.post("add_video_playlist", body: video, requiresAuthentication: true)
             await fetchVideoPlaylist()
             print("✅ Insert Success: \(video.id)")
         } catch {
@@ -325,7 +325,7 @@ class VideoStore {
     @MainActor
     func deleteVideoPlaylist(_ id: String) async {
         do {
-            try await WorkersAPI.post("delete_video_playlist", body: ["id": id], requiresAuthentication: true)
+            try await RequestAPI.post("delete_video_playlist", body: ["id": id], requiresAuthentication: true)
             await fetchVideoPlaylist()
         } catch {
             print("❌ Delete Error:", error)
@@ -349,7 +349,7 @@ class VideoStore {
 
     // MARK: - Video Details & Captions Fetching
     func fetchVideoSources(_ videoID: String) async throws -> VideoData {
-        let video_decoded: VideoResponse = try await WorkersAPI.get(
+        let video_decoded: VideoResponse = try await RequestAPI.get(
             "get_video",
             queryItems: [
                 URLQueryItem(
@@ -372,7 +372,7 @@ class VideoStore {
     }
 
     func fetchCaptions(from url: URL) async throws -> [CaptionLine] {
-        try await WorkersAPI.getExternalJSON(from: url, failureMessage: "字幕を読み込めませんでした。")
+        try await RequestAPI.getExternalJSON(from: url, failureMessage: "字幕を読み込めませんでした。")
     }
 
     // MARK: - Business Logic: Adding Videos with High Quality Thumbnails
@@ -695,7 +695,7 @@ class VideoStore {
         let sourceURL = await thumbnailSourceURL(for: video)
 
         do {
-            let data = try await WorkersAPI.getData(from: sourceURL)
+            let data = try await RequestAPI.getData(from: sourceURL)
             try AppGroupThumbnailStorage.save(data, for: video.id)
             
             return true
@@ -745,7 +745,7 @@ class VideoStore {
         )
 
         do {
-            try await WorkersAPI.post("update_practice_session", body: payload, authorizationToken: sessionToken)
+            try await RequestAPI.post("update_practice_session", body: payload, authorizationToken: sessionToken)
         } catch {
             print("❌ practice session sync failed:", error)
         }

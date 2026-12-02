@@ -95,7 +95,7 @@ final class VideoStatusLiveActivityManager {
                 do {
                     guard let sessionToken = AppleAccountStore.savedSessionToken else { break }
 
-                    try await WorkersAPI.post(
+                    try await RequestAPI.post(
                         "video/live_activity_token",
                         body: LiveActivityTokenRequest(id: videoID, token: token),
                         authorizationToken: sessionToken
