@@ -27,7 +27,6 @@ struct AppSettings: Codable {
     var videoSubtitleKaraokeEffects: Bool = true
     var videoAutoJumpToNextLine: Bool = false
     var videoAllowsPictureInPicturePlayback: Bool = false
-    var useNativeVideoPlayer: Bool = true
     var videoSubtitleFontColor: Color.Resolved?
     var AIExplanationLanguage: String = "JP"
     var AIProvider: String = "Anthropic"

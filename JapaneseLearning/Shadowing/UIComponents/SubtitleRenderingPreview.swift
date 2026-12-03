@@ -55,7 +55,7 @@ struct SubtitleRenderingPreview: View {
     }
 
     @State private var sample = Sample.normal
-    @State private var time = 0.0
+    @State private var time = 1.15
     @State private var karaoke = true
     @State private var narrow = false
 

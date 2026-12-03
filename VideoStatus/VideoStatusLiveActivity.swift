@@ -19,11 +19,12 @@ nonisolated struct VideoStatusAttributes: ActivityAttributes, Sendable {
 
     var videoId: String
     var videoTitle: String
+    var prefersDarkAppearance: Bool? = nil
 }
 
 private struct LiveActivityThumbnail: View {
     let videoID: String
-    let size: CGSize
+    let height: CGFloat
     let cornerRadius: CGFloat
 
     var body: some View {
@@ -33,31 +34,27 @@ private struct LiveActivityThumbnail: View {
                let image = UIImage(data: data) {
                 Image(uiImage: presentationImage(from: image))
                     .resizable()
-                    .scaledToFill()
-                    .frame(width: size.width, height: size.height)
-                    .clipShape(.rect(cornerRadius: cornerRadius))
+                    .scaledToFit()
+                    .frame(height: height)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 Image(systemName: "play.rectangle.fill")
                     .resizable()
-                    .scaledToFill()
-                    .frame(width: size.width, height: size.height)
-                    .clipShape(.rect(cornerRadius: cornerRadius))
+                    .scaledToFit()
+                    .frame(height: height)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 
     private func presentationImage(from image: UIImage) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.opaque = true
 
+        let size = CGSize(width: height * image.size.width / image.size.height, height: height)
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            let scale = max(size.width / image.size.width, size.height / image.size.height)
-            let drawSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-            let origin = CGPoint(
-                x: (size.width - drawSize.width) / 2,
-                y: (size.height - drawSize.height) / 2
-            )
-            image.draw(in: CGRect(origin: origin, size: drawSize))
+            image.draw(in: CGRect(origin: .zero, size: size))
         }
     }
 }
@@ -69,7 +66,7 @@ struct VideoStatusLiveActivity: Widget {
                 HStack(alignment: .center, spacing: 10) {
                     LiveActivityThumbnail(
                         videoID: context.attributes.videoId,
-                        size: CGSize(width: 64, height: 36),
+                        height: 36,
                         cornerRadius: 8
                     )
                     .foregroundStyle(.primary)
@@ -105,7 +102,9 @@ struct VideoStatusLiveActivity: Widget {
                 .padding(.top, 5)
             }
             .padding(15)
-            .activityBackgroundTint(Color(.systemBackground))
+            .environment(\.colorScheme, context.attributes.prefersDarkAppearance == true ? .dark : .light)
+            .activityBackgroundTint(Color(white: context.attributes.prefersDarkAppearance == true ? 0.16 : 0.96))
+            .activitySystemActionForegroundColor(context.attributes.prefersDarkAppearance == true ? .white : .black)
             .widgetURL(URL(string: "japaneselearning://video/\(context.attributes.videoId)"))
 
         } dynamicIsland: { context in
@@ -114,7 +113,7 @@ struct VideoStatusLiveActivity: Widget {
                     HStack(alignment: .center, spacing: 10) {
                         LiveActivityThumbnail(
                             videoID: context.attributes.videoId,
-                            size: CGSize(width: 52, height: 30),
+                            height: 30,
                             cornerRadius: 6
                         )
 
@@ -137,7 +136,7 @@ struct VideoStatusLiveActivity: Widget {
             } compactLeading: {
                 LiveActivityThumbnail(
                     videoID: context.attributes.videoId,
-                    size: CGSize(width: 22, height: 22),
+                    height: 22,
                     cornerRadius: 4
                 )
             } compactTrailing: {
@@ -145,7 +144,7 @@ struct VideoStatusLiveActivity: Widget {
             } minimal: {
                 LiveActivityThumbnail(
                     videoID: context.attributes.videoId,
-                    size: CGSize(width: 22, height: 22),
+                    height: 22,
                     cornerRadius: 4
                 )
             }

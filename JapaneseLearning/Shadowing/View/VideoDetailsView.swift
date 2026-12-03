@@ -26,8 +26,6 @@ struct VideoDetailsView: View {
     @State private var drawerOffset: CGFloat = 0
     @State private var lastDragOffset: CGFloat = 0
 
-    @State private var youtubePlayerStatus = "Loading YouTube player…"
-
     private var displayAspectRatio: CGFloat {
         guard let ratio = video?.aspectRatio, ratio > 0 else {
             return 16.0 / 9.0
@@ -60,33 +58,17 @@ struct VideoDetailsView: View {
                 } else {
                     ZStack(alignment: .top) {
                         layout {
-                            Group {
-                                if playerVM.activePlaybackUsesYouTube {
-                                    YouTubeVideoContentArea(
-                                        videoID: videoID,
-                                        playerManager: playerVM,
-                                        playerStatus: $youtubePlayerStatus,
-                                        drawerOffset: $drawerOffset,
-                                        lastDragOffset: $lastDragOffset,
-                                        maxDrawerOffset: currentVideoHeight,
-                                        containerWidth: videoContainerWidth,
-                                        aspectRatio: displayAspectRatio,
-                                        isLandscape: usesSideBySide
-                                    )
-                                } else {
-                                    VideoContentArea(
-                                        playerVM: playerVM,
-                                        videoID: videoID,
-                                        drawerOffset: $drawerOffset,
-                                        lastDragOffset: $lastDragOffset,
-                                        maxDrawerOffset: currentVideoHeight,
-                                        containerWidth: videoContainerWidth,
-                                        aspectRatio: displayAspectRatio,
-                                        isLandscape: usesSideBySide,
-                                        isPlayerReady: playerVM.currentVideoItem?.id == videoID && !playerVM.isVideoLoading
-                                    )
-                                }
-                            }
+                            VideoContentArea(
+                                playerVM: playerVM,
+                                videoID: videoID,
+                                drawerOffset: $drawerOffset,
+                                lastDragOffset: $lastDragOffset,
+                                maxDrawerOffset: currentVideoHeight,
+                                containerWidth: videoContainerWidth,
+                                aspectRatio: displayAspectRatio,
+                                isLandscape: usesSideBySide,
+                                isPlayerReady: playerVM.currentVideoItem?.id == videoID && !playerVM.isVideoLoading
+                            )
                             .padding(.leading, videoLeadingInset)
                             .simultaneousGesture(
                                 DragGesture(minimumDistance: 8, coordinateSpace: .global)
@@ -136,10 +118,6 @@ struct VideoDetailsView: View {
         .toolbarVisibility(.hidden, for: .navigationBar)
         .toolbarVisibility(.hidden, for: .tabBar)
         .task(id: video?.id) {
-            guard let video else { return }
-            playerVM.startVideo(video)
-        }
-        .onChange(of: settingsStore.useNativeVideoPlayer) { _, _ in
             guard let video else { return }
             playerVM.startVideo(video)
         }
@@ -510,19 +488,20 @@ private struct SubtitlesRowView: View, Equatable {
             !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         } ?? []
         let supportsKaraokeEffects = Set(timedSegments.map(\.start)).count > 1
+        let hasStarted = isActive && playerVM.currentCaptionHasStarted
         let hasFragmentTiming = isActive && supportsKaraokeEffects
-        let usesKeyframes = KaraokeLayerRenderer.isEnabled && KaraokeLayerRenderer.usesKeyframes &&
-            !playerVM.activePlaybackUsesYouTube
+        let usesKeyframes = KaraokeLayerRenderer.isEnabled && KaraokeLayerRenderer.usesKeyframes
 
         ZStack(alignment: .leading) {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color.white.opacity(tapHighlight ? 0.15 : 0))
+                .animation(.easeInOut(duration: tapHighlight ? 0.08 : 0.5), value: tapHighlight)
                 .padding(.horizontal, 10)
 
             // 描画更新時にプレーヤーの時刻を読み、再生速度の変更やシークに追従する。
             TimelineView(.animation(
                 minimumInterval: usesKeyframes ? 0.1 : nil,
-                paused: scenePhase != .active || !hasFragmentTiming || (!usesKeyframes && !playerVM.isPlaying)
+                paused: scenePhase != .active || !hasFragmentTiming || !hasStarted || (!usesKeyframes && !playerVM.isPlaying)
             )) { _ in
                 RubyLabel(
                     text: line.text,
@@ -531,9 +510,9 @@ private struct SubtitlesRowView: View, Equatable {
                     fontStyle: fontStyle,
                     fontColor: karaokeEffectsEnabled ? fontColor : .white,
                     karaokeSegments: hasFragmentTiming ? line.segments : nil,
-                    karaokeTime: hasFragmentTiming ? playerVM.playbackCurrentTime : 0,
+                    karaokeTime: hasFragmentTiming && hasStarted ? playerVM.playbackCurrentTime : 0,
                     karaokeAnimationRate: usesKeyframes && hasFragmentTiming
-                        ? (scenePhase == .active && playerVM.isPlaying && playerVM.player.timeControlStatus == .playing ? playerVM.player.rate : 0)
+                        ? (hasStarted && scenePhase == .active && playerVM.isPlaying && playerVM.player.timeControlStatus == .playing ? playerVM.player.rate : 0)
                         : nil,
                     onTapWord: { word in
                         if isActive {
@@ -548,6 +527,11 @@ private struct SubtitlesRowView: View, Equatable {
                         onTapLine()
                     }
                 )
+            }
+            // 行の強調やタップのアニメーションを字幕レイヤーに伝えない。
+            .transaction { transaction in
+                transaction.animation = nil
+                transaction.disablesAnimations = true
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 10)
@@ -570,16 +554,12 @@ private struct SubtitlesRowView: View, Equatable {
     }
 
     private func triggerHighlight() {
-        withAnimation(.easeOut(duration: 0.08)) {
-            tapHighlight = true
-        }
+        tapHighlight = true
 
         Task {
             try? await Task.sleep(for: .seconds(0.2))
 
-            withAnimation(.easeInOut(duration: 0.5)) {
-                tapHighlight = false
-            }
+            tapHighlight = false
         }
     }
 }

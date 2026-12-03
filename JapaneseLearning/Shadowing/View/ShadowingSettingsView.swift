@@ -49,12 +49,8 @@ struct ShadowingSettingsSheetView: View {
                     Toggle("次の文へ自動移動", isOn: $settingsStoreBindable.videoAutoJumpToNextLine)
                 }
 
-                Section(footer: Text("字幕の色を変更します")) {
+                Section(footer: Text("字幕の色を変更します。")) {
                     ColorPicker("字幕の色", selection: settingsStore.videoSubtitleFontColorBinding, supportsOpacity: true)
-                }
-
-                Section(footer: Text("再生中の行を強調し、他の字幕を控えめに表示します。")) {
-                    Toggle("再生中の字幕を強調表示", isOn: $settingsStoreBindable.videoSubtitleDimInactiveLines)
                 }
 
                 if playerVM == nil {
@@ -71,18 +67,10 @@ struct ShadowingSettingsSheetView: View {
                     Toggle("発音を表示", isOn: $settingsStoreBindable.showShadowingSubtitlesRuby)
                 }
 
-                if playerVM == nil {
-                    Section(footer: Text("オンにするとネイティブプレーヤーで再生します。オフにするとYouTubeのオンラインプレーヤーで再生します。")) {
-                        Toggle("ネイティブプレーヤーを使用", isOn: $settingsStoreBindable.useNativeVideoPlayer)
-                    }
+                Section(footer: Text("ビデオのピクチャ・イン・ピクチャ（PiP）を許可します。")) {
+                    Toggle("ピクチャ・イン・ピクチャ", isOn: $settingsStoreBindable.videoAllowsPictureInPicturePlayback)
                 }
-                
-                if (settingsStoreBindable.useNativeVideoPlayer) {
-                    Section(footer: Text("ビデオのピクチャ・イン・ピクチャ（PiP）を許可します。")) {
-                        Toggle("ピクチャ・イン・ピクチャ", isOn: $settingsStoreBindable.videoAllowsPictureInPicturePlayback)
-                    }
-                }
-                
+
                 Section() {
                     NavigationLink("カラオケ効果テスト") {
                         SubtitleRenderingPreview()

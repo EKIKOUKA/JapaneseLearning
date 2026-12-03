@@ -361,30 +361,28 @@ struct VideoListView: View {
 
     private func videoListItemView(_ video: VideoItem) -> some View {
         return VStack(alignment: .leading, spacing: 8) {
-            Color.clear
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                .overlay {
-                    if let thumbnailURL = AppGroupThumbnailStorage.existingFileURL(for: video.id),
-                       let data = try? Data(contentsOf: thumbnailURL),
-                       let uiImage = UIImage(data: data) {
-                        Image(uiImage: uiImage)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        ZStack {
-                            Color(.secondarySystemFill)
+            Group {
+                if let uiImage = ThumbnailRemovingBlackBorders.image(for: video) {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFit()
+                } else {
+                    Color(.secondarySystemFill)
+                        .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                        .overlay {
                             Image(systemName: "progress.indicator")
                         }
-                    }
                 }
-                .id(video.thumbnailRefreshID)
-                .matchedTransitionSource(
-                    id: "list-\(video.id)",
-                    in: transitionNamespace!
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .shadow(radius: 1)
-                .contentShape(Rectangle())
+            }
+            .frame(maxWidth: .infinity)
+            .id(video.thumbnailRefreshID)
+            .matchedTransitionSource(
+                id: "list-\(video.id)",
+                in: transitionNamespace!
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .shadow(radius: 1)
+            .contentShape(Rectangle())
 
             Text(video.title.cleanedVideoTitle)
                 .font(.system(size: 18, weight: .medium))

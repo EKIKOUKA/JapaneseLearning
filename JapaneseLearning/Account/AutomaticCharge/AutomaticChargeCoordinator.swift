@@ -1,3 +1,10 @@
+//
+//  AutomaticChargeCoordinator.swift
+//  JapaneseLearning
+//
+//  Created by 宇都宮　誠 on 2026/11/04.
+//
+
 import PassKit
 @preconcurrency import StripeApplePay
 @preconcurrency import StripePayments
@@ -12,8 +19,11 @@ final class AutomaticChargeCoordinator {
     private var dismissed = false
     private var completion: ((Result<Bool, Error>) -> Void)?
 
-    static func paymentRequest(configuration: StripeTestConfiguration, setting: AutomaticChargeSetting,
-                               thresholdAmount: Int?) -> PKPaymentRequest {
+    static func paymentRequest(
+        configuration: StripeTestConfiguration,
+        setting: AutomaticChargeSetting,
+        thresholdAmount: Int?
+    ) -> PKPaymentRequest {
         let managementURL = URL(string: "https://admin.japanese-learning.makoto.lol/credits/automatic")!
         let request = StripeAPI.paymentRequest(
             withMerchantIdentifier: configuration.merchantID,
@@ -30,7 +40,8 @@ final class AutomaticChargeCoordinator {
             
             let recurring = PKRecurringPaymentRequest(
                 paymentDescription: "ことね 毎月のチャージ",
-                regularBilling: item, managementURL: managementURL
+                regularBilling: item,
+                managementURL: managementURL
             )
             
             recurring.billingAgreement = """
@@ -61,71 +72,81 @@ final class AutomaticChargeCoordinator {
         
         // 今回は支払方法の登録のみ。将来の請求額は各専用リクエストに表示する。
         request.paymentSummaryItems = [PKPaymentSummaryItem(label: "ことね（支払方法の登録）", amount: .zero)]
+        
         return request
     }
 
-    func handle(_ phase: PayWithApplePayButtonPaymentAuthorizationPhase,
-                configuration: StripeTestConfiguration, request: AutomaticChargeRequest,
-                accountStore: AppleAccountStore, completion: @escaping (Result<Bool, Error>) -> Void) {
+    func handle(
+        _ phase: PayWithApplePayButtonPaymentAuthorizationPhase,
+        configuration: StripeTestConfiguration,
+        request: AutomaticChargeRequest,
+        accountStore: AppleAccountStore,
+        completion: @escaping (Result<Bool, Error>
+    ) -> Void) {
         switch phase {
-        case .willAuthorize:
-            guard preparation == nil else { return }
-            self.completion = completion
-            result = .success(false)
-            dismissed = false
-            preparation = Task { try await accountStore.prepareAutomaticCharge(request) }
-        case .didAuthorize(let payment, let handler):
-            guard let preparation, !pending else {
-                handler(PKPaymentAuthorizationResult(status: .failure, errors: nil))
-                return
-            }
-            pending = true
-            Task {
-                do {
-                    let authorization = try await preparation.value
-                    guard authorization.setting.type == request.type,
-                          authorization.setting.amount == request.amount,
-                          authorization.setting.billingDay == request.billingDay,
-                          authorization.setting.thresholdCredits == request.thresholdCredits,
-                          authorization.setting.monthlyLimitAmount == request.monthlyLimitAmount else {
-                        throw URLError(.badServerResponse)
-                    }
-                    let client = STPAPIClient(publishableKey: configuration.publishableKey)
-                    let existing = try await client.retrieveSetupIntent(withClientSecret: authorization.clientSecret)
-                    if existing.status != .succeeded {
-                        let method: STPPaymentMethod = try await withCheckedThrowingContinuation { continuation in
-                            client.createPaymentMethod(with: payment) { method, error in
-                                if let method { continuation.resume(returning: method) }
-                                else { continuation.resume(throwing: error ?? URLError(.badServerResponse)) }
-                            }
-                        }
-                        let params = STPSetupIntentConfirmParams(clientSecret: authorization.clientSecret)
-                        params.paymentMethodID = method.stripeId
-                        params.useStripeSDK = true
-                        let confirmed = try await client.confirmSetupIntent(with: params)
-                        guard confirmed.status == .succeeded else { throw URLError(.cannotParseResponse) }
-                    }
-                    // サーバーが Stripe の状態を検証してから設定を有効にする。
-                    _ = try await accountStore.completeAutomaticCharge(authorization.authorizationID)
-                    result = .success(true)
-                    handler(PKPaymentAuthorizationResult(status: .success, errors: nil))
-                } catch {
-                    result = .failure(error)
-                    handler(PKPaymentAuthorizationResult(status: .failure, errors: [error]))
+            case .willAuthorize:
+                guard preparation == nil else { return }
+                self.completion = completion
+                result = .success(false)
+                dismissed = false
+                preparation = Task { try await accountStore.prepareAutomaticCharge(request) }
+            case .didAuthorize(let payment, let handler):
+                guard let preparation, !pending else {
+                    handler(PKPaymentAuthorizationResult(status: .failure, errors: nil))
+                    return
                 }
-                pending = false
-                if dismissed { finish() }
-            }
-        case .didFinish:
-            dismissed = true
-            if !pending {
-                // シートを早く閉じても準備処理が終わってから設定を再取得する。
+                pending = true
+                
                 Task {
-                    _ = try? await preparation?.value
-                    finish()
+                    do {
+                        let authorization = try await preparation.value
+                        guard authorization.setting.type == request.type,
+                              authorization.setting.amount == request.amount,
+                              authorization.setting.billingDay == request.billingDay,
+                              authorization.setting.thresholdCredits == request.thresholdCredits,
+                              authorization.setting.monthlyLimitAmount == request.monthlyLimitAmount else {
+                            throw URLError(.badServerResponse)
+                        }
+                        let client = STPAPIClient(publishableKey: configuration.publishableKey)
+                        let existing = try await client.retrieveSetupIntent(withClientSecret: authorization.clientSecret)
+                        if existing.status != .succeeded {
+                            let method: STPPaymentMethod = try await withCheckedThrowingContinuation { continuation in
+                                client.createPaymentMethod(with: payment) { method, error in
+                                    if let method {
+                                        continuation.resume(returning: method)
+                                    } else {
+                                        continuation.resume(throwing: error ?? URLError(.badServerResponse))
+                                    }
+                                }
+                            }
+                            let params = STPSetupIntentConfirmParams(clientSecret: authorization.clientSecret)
+                            params.paymentMethodID = method.stripeId
+                            params.useStripeSDK = true
+                            
+                            let confirmed = try await client.confirmSetupIntent(with: params)
+                            guard confirmed.status == .succeeded else { throw URLError(.cannotParseResponse) }
+                        }
+                        // サーバーが Stripe の状態を検証してから設定を有効にする。
+                        _ = try await accountStore.completeAutomaticCharge(authorization.authorizationID)
+                        result = .success(true)
+                        handler(PKPaymentAuthorizationResult(status: .success, errors: nil))
+                    } catch {
+                        result = .failure(error)
+                        handler(PKPaymentAuthorizationResult(status: .failure, errors: [error]))
+                    }
+                    pending = false
+                    if dismissed { finish() }
                 }
-            }
-        @unknown default: break
+            case .didFinish:
+                dismissed = true
+                if !pending {
+                    // シートを早く閉じても準備処理が終わってから設定を再取得する。
+                    Task {
+                        _ = try? await preparation?.value
+                        finish()
+                    }
+                }
+            @unknown default: break
         }
     }
 

@@ -11,14 +11,6 @@ import Observation
 import AVKit
 import CoreMedia
 
-@MainActor
-protocol YouTubePlayerControlling: AnyObject {
-    func play()
-    func pause()
-    func seek(to seconds: Double)
-    func setPlaybackRate(_ rate: Float)
-}
-
 @Observable
 @MainActor
 final class PlayerViewManager {
@@ -64,23 +56,11 @@ final class PlayerViewManager {
     var rate: Float = 1.0
     var tempRate: Float = 1.0
     var isDetailVisible = false
-    private(set) var youtubeCurrentTime: Double = 0
-    private(set) var youtubeDuration: Double = 0
-    private(set) var activePlaybackUsesYouTube = true
-    private(set) var isYouTubeBuffering = false
-    private(set) var isYouTubeSeeking = false
-    @ObservationIgnored private weak var youtubeController: YouTubePlayerControlling?
-    @ObservationIgnored private var isYouTubePlayerReady = false
-    @ObservationIgnored private var pendingYouTubeSeekTarget: Double?
-
-    var isYouTubePlaybackWaiting: Bool {
-        isVideoLoading || isYouTubeBuffering || isYouTubeSeeking
-    }
-
     // Subtitle Status
     private(set) var currentLineID: String? = nil
     private(set) var scrollToCurrentLineRequest = 0
     private var currentCaptionIndex: Int = 0
+    private(set) var currentCaptionHasStarted = false
     private(set) var isLoopingSingleLine = false
 
     var hasActivePlayback: Bool = false
@@ -117,13 +97,11 @@ final class PlayerViewManager {
     }
 
     func startVideo(_ video: VideoItem) {
-        let useYouTube = !(settingsStore?.useNativeVideoPlayer ?? false)
         let isDifferentVideo = currentVideoItem?.id != video.id
-        let isChangingBackend = activePlaybackUsesYouTube != useYouTube
 
         // ミニプレイヤー等から現在再生中の同一動画を展開した場合は、
         // オーディオセッション再設定や状態再構築をスキップして高速復帰し、画面のちらつき・黒画面を防ぐ。
-        if !isDifferentVideo && !isChangingBackend && hasActivePlayback {
+        if !isDifferentVideo && hasActivePlayback {
             isDetailVisible = true
             syncCaptionToCurrentPlayback()
             return
@@ -138,192 +116,34 @@ final class PlayerViewManager {
             playbackVideo.rate = rate
         }
 
-        if isDifferentVideo || isChangingBackend {
+        if isDifferentVideo {
             saveCurrentProgressBeforeSwitch()
         }
 
-        if isChangingBackend {
-            pauseActiveBackend()
-            if activePlaybackUsesYouTube {
-                youtubeController = nil
-                isYouTubePlayerReady = false
-            } else {
-                player.replaceCurrentItem(with: nil)
-            }
-            clearPlaybackObservers()
-            isYouTubeBuffering = false
-            isYouTubeSeeking = false
-            pendingYouTubeSeekTarget = nil
-            isPlaying = false
-        }
-
         isDetailVisible = true
-        activePlaybackUsesYouTube = useYouTube
-        if useYouTube {
-            prepareYouTubeVideo(playbackVideo)
-        } else {
-            setupAudioSession()
-            prepareVideo(playbackVideo)
-        }
+        setupAudioSession()
+        prepareVideo(playbackVideo)
         syncCaptionToCurrentPlayback()
     }
 
-    private func pauseActiveBackend() {
-        if activePlaybackUsesYouTube {
-            youtubeController?.pause()
-        } else {
-            player.pause()
-        }
-    }
-
     var playbackCurrentTime: Double {
-        activePlaybackUsesYouTube ? youtubeCurrentTime : player.currentTime().seconds
+        player.currentTime().seconds
     }
 
     var playbackDuration: Double {
-        if activePlaybackUsesYouTube { return youtubeDuration }
         let duration = player.currentItem?.duration.seconds ?? 0
         return duration.isFinite ? duration : 0
     }
 
-    private func seekActiveBackend(to seconds: Double) {
+    private func seekPlayer(to seconds: Double) {
         guard seconds.isFinite else { return }
-        if activePlaybackUsesYouTube {
-            youtubeController?.seek(to: seconds)
-            youtubeCurrentTime = seconds
-        } else {
-            player.seek(
-                to: CMTime(seconds: seconds, preferredTimescale: 600),
-                toleranceBefore: .zero,
-                toleranceAfter: .zero
-            )
-        }
+        player.seek(
+            to: CMTime(seconds: seconds, preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        )
     }
 
-    private func playActiveBackend() {
-        if activePlaybackUsesYouTube {
-            activateYouTubeAudioSession()
-            youtubeController?.setPlaybackRate(rate)
-            youtubeController?.play()
-        } else {
-            player.playImmediately(atRate: rate)
-        }
-    }
-
-    private func prepareYouTubeVideo(_ video: VideoItem) {
-        let isSameVideo = currentVideoItem?.id == video.id
-        currentVideoItem = video
-        playerNowPlaying.nowPlayingTitle = video.title.cleanedVideoTitle
-        playerNowPlaying.nowPlayingVideoID = video.id
-        rate = video.rate
-        tempRate = video.rate
-        youtubeCurrentTime = video.currentTime ?? 0
-        isProgressing = false
-
-        if !isSameVideo {
-            captions = []
-            currentLineID = nil
-            currentCaptionIndex = 0
-            isLoopingSingleLine = false
-            playerNowPlaying.nowPlayingArtwork = nil
-        }
-
-        if let thumbnailURL = AppGroupThumbnailStorage.existingFileURL(for: video.id),
-           let image = UIImage(contentsOfFile: thumbnailURL.path) {
-            playerNowPlaying.nowPlayingArtwork = image
-        }
-
-        if !isSameVideo {
-            isVideoLoading = true
-        }
-        hasActivePlayback = true
-
-        if isYouTubePlayerReady {
-            youtubeController?.seek(to: youtubeCurrentTime)
-            youtubeController?.setPlaybackRate(rate)
-        }
-
-        Task { [weak self, video] in
-            guard let self else { return }
-
-            do {
-                // Only the caption URL is used. The former AVPlayer media URL
-                // returned by this endpoint is deliberately ignored.
-                let sources = try await videoStore.fetchVideoSources(video.id)
-                await fetchAndApplyCaptions(videoID: video.id, url: sources.captionsUrl, usesYouTube: true)
-            } catch {
-                guard currentVideoItem?.id == video.id, activePlaybackUsesYouTube else { return }
-                print("❌ Captions fetch failed: \(error.localizedDescription)")
-            }
-        }
-    }
-
-    func attachYouTubeController(_ controller: YouTubePlayerControlling) {
-        guard activePlaybackUsesYouTube else { return }
-        youtubeController = controller
-        hasActivePlayback = true
-    }
-
-    func detachYouTubeController(_ controller: YouTubePlayerControlling) {
-        guard youtubeController === controller else { return }
-        youtubeController = nil
-        isYouTubePlayerReady = false
-        isPlaying = false
-        hasActivePlayback = !activePlaybackUsesYouTube && player.currentItem != nil
-        isYouTubeBuffering = false
-        isYouTubeSeeking = false
-        pendingYouTubeSeekTarget = nil
-    }
-
-    func youtubePlayerDidBecomeReady(duration: Double) {
-        guard activePlaybackUsesYouTube else { return }
-        isYouTubePlayerReady = true
-        youtubeDuration = duration.isFinite ? duration : 0
-        isVideoLoading = false
-        isProgressing = false
-
-        let savedTime = currentVideoItem?.currentTime ?? youtubeCurrentTime
-        youtubeCurrentTime = savedTime
-        youtubeController?.seek(to: savedTime)
-        youtubeController?.setPlaybackRate(rate)
-        updateCaptionIndexForSeek(to: savedTime)
-    }
-
-    func youtubePlayerDidChangeState(_ state: Int) {
-        guard activePlaybackUsesYouTube else { return }
-        isPlaying = state == 1
-        isYouTubeBuffering = state == 3
-
-        if state == 1 {
-            isYouTubeSeeking = false
-            pendingYouTubeSeekTarget = nil
-        }
-    }
-
-    func youtubePlayerDidChangeRate(_ newRate: Float) {
-        guard activePlaybackUsesYouTube else { return }
-        rate = newRate
-        tempRate = newRate
-    }
-
-    func youtubePlayerDidUpdateTime(_ time: Double, duration: Double) {
-        guard activePlaybackUsesYouTube else { return }
-        guard time.isFinite else { return }
-
-        youtubeCurrentTime = time
-        if duration.isFinite, duration > 0 {
-            youtubeDuration = duration
-        }
-        playerNowPlaying.updateNowPlayingProgress()
-
-        if let pendingYouTubeSeekTarget,
-           abs(time - pendingYouTubeSeekTarget) < 0.75 {
-            isYouTubeSeeking = false
-            self.pendingYouTubeSeekTarget = nil
-        }
-
-        updatePlaybackLogic(time)
-    }
     func prepareVideo(_ video: VideoItem) {
         let isSameVideo = currentVideoItem?.id == video.id
 
@@ -350,10 +170,9 @@ final class PlayerViewManager {
         }
 
         if !isSameVideo,
-           let thumbnailURL = AppGroupThumbnailStorage.existingFileURL(for: video.id),
-           let image = UIImage(contentsOfFile: thumbnailURL.path) {
-                self.playerNowPlaying.nowPlayingArtwork = image
-                self.playerNowPlaying.updateNowPlayingMetadata()
+           let image = ThumbnailRemovingBlackBorders.image(for: video) {
+            playerNowPlaying.nowPlayingArtwork = image
+            playerNowPlaying.updateNowPlayingMetadata()
         }
 
         startLoadVideo(for: video)
@@ -376,7 +195,7 @@ final class PlayerViewManager {
     func loadVideoProcess(for videoItem: VideoItem) async {
         do {
             let sources = try await videoStore.fetchVideoSources(videoItem.id)
-            guard currentVideoItem?.id == videoItem.id, !activePlaybackUsesYouTube else { return }
+            guard currentVideoItem?.id == videoItem.id else { return }
 
             self.setupPlayer(with: sources.url)
             self.isProgressing = false
@@ -384,10 +203,10 @@ final class PlayerViewManager {
             Task { [weak self, videoItem, captionsURL = sources.captionsUrl] in
                 guard let self else { return }
 
-                await fetchAndApplyCaptions(videoID: videoItem.id, url: captionsURL, usesYouTube: false)
+                await fetchAndApplyCaptions(videoID: videoItem.id, url: captionsURL)
             }
         } catch {
-            guard currentVideoItem?.id == videoItem.id, !activePlaybackUsesYouTube else { return }
+            guard currentVideoItem?.id == videoItem.id else { return }
             isProgressing = true
             print("❌ 失敗: \(error.localizedDescription)")
         }
@@ -412,7 +231,6 @@ final class PlayerViewManager {
         guard let video = currentVideoItem else { return }
         setPresentationObserver(playerItem, video: video)
         setupPlayerStatusObserver(playerItem)
-
         player.automaticallyWaitsToMinimizeStalling = true
     }
 
@@ -425,14 +243,14 @@ final class PlayerViewManager {
         periodicTimeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.10, preferredTimescale: 600),
             queue: .main
-        ) { [weak self] time in
+        ) { [weak self] _ in
             Task { @MainActor in
-                guard let self, !self.activePlaybackUsesYouTube else { return }
+                guard let self else { return }
 
                 self.playerNowPlaying.updateNowPlayingProgress()
 
                 guard self.player.currentItem != nil else { return }
-                let currentTime = time.seconds
+                let currentTime = self.playbackCurrentTime
                 guard currentTime.isFinite else { return }
                 self.updatePlaybackLogic(currentTime)
             }
@@ -467,21 +285,22 @@ final class PlayerViewManager {
                 guard let self, !Task.isCancelled else { return }
 
                 switch status {
-                case .readyToPlay:
-                    self.restorePlayProgress()
-                    return
+                    case .readyToPlay:
+                        guard self.player.currentItem === playerItem else { return }
+                        self.restorePlayProgress()
+                        return
 
-                case .failed:
-                    self.isVideoLoading = false
-                    print("❌ Player Item Failed: \(String(describing: playerItem.error?.localizedDescription))")
-                    print("❌ Error Detail: \(String(describing: playerItem.error))")
-                    return
+                    case .failed:
+                        self.isVideoLoading = false
+                        print("❌ Player Item Failed: \(String(describing: playerItem.error?.localizedDescription))")
+                        print("❌ Error Detail: \(String(describing: playerItem.error))")
+                        return
 
-                case .unknown:
-                    continue
+                    case .unknown:
+                        continue
 
-                @unknown default:
-                    continue
+                    @unknown default:
+                        continue
                 }
             }
         }
@@ -489,15 +308,15 @@ final class PlayerViewManager {
 
     // Subtitle & Ruby Logic
     // 非同期取得の前後で対象を確認し、切り替え前の字幕が混ざるのを防ぐ。
-    private func fetchAndApplyCaptions(videoID: String, url: URL, usesYouTube: Bool) async {
-        guard currentVideoItem?.id == videoID, activePlaybackUsesYouTube == usesYouTube else { return }
+    private func fetchAndApplyCaptions(videoID: String, url: URL) async {
+        guard currentVideoItem?.id == videoID else { return }
         
         do {
             let captions = try await videoStore.fetchCaptions(from: url)
-            guard currentVideoItem?.id == videoID, activePlaybackUsesYouTube == usesYouTube else { return }
+            guard currentVideoItem?.id == videoID else { return }
             loadCaptions(videoID: videoID, captions: captions)
         } catch {
-            guard currentVideoItem?.id == videoID, activePlaybackUsesYouTube == usesYouTube else { return }
+            guard currentVideoItem?.id == videoID else { return }
             print("字幕の取得に失敗しました: \(error.localizedDescription)")
         }
     }
@@ -528,7 +347,6 @@ final class PlayerViewManager {
         player.seek(to: seekTime, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self = self,
-                      !self.activePlaybackUsesYouTube,
                       self.currentVideoItem?.id == videoItem.id else { return }
 
                 self.isVideoLoading = false
@@ -597,8 +415,8 @@ final class PlayerViewManager {
         if isLoopingSingleLine, captions.indices.contains(currentCaptionIndex) {
             let line = captions[currentCaptionIndex]
             if time >= line.end - epsilon {
-                seekActiveBackend(to: line.start)
-                playActiveBackend()
+                seekPlayer(to: line.start)
+                player.playImmediately(atRate: rate)
                 return
             }
         }
@@ -612,7 +430,7 @@ final class PlayerViewManager {
         if currentCaptionIndex < captions.count {
             let current = captions[currentCaptionIndex]
 
-            if time >= (current.start - epsilon) && time < current.end {
+            if time >= current.start && time < current.end {
                 setCurrentCaption(index: currentCaptionIndex)
                 return
             }
@@ -623,7 +441,7 @@ final class PlayerViewManager {
             let previousIndex = currentCaptionIndex - 1
             let previous = captions[previousIndex]
 
-            if time >= (previous.start - epsilon) && time < previous.end {
+            if time >= previous.start && time < previous.end {
                 setCurrentCaption(index: previousIndex)
                 return
             }
@@ -634,7 +452,7 @@ final class PlayerViewManager {
             let nextIndex = currentCaptionIndex + 1
             let next = captions[nextIndex]
 
-            if time >= (next.start - epsilon) && time < next.end {
+            if time >= next.start && time < next.end {
                 setCurrentCaption(index: nextIndex)
                 return
             }
@@ -655,8 +473,6 @@ final class PlayerViewManager {
     private func binarySearchCaptionIndex(time: Double) -> Int? {
         guard !captions.isEmpty else { return nil }
 
-        let epsilon = 0.05
-
         var left = 0
         var right = captions.count - 1
         var resultIndex: Int?
@@ -665,10 +481,10 @@ final class PlayerViewManager {
             let mid = (left + right) / 2
             let line = captions[mid]
 
-            if time >= (line.start - epsilon) && time < line.end {
+            if time >= line.start && time < line.end {
                 resultIndex = mid
                 break
-            } else if time < (line.start - epsilon) {
+            } else if time < line.start {
                 right = mid - 1
             } else {
                 left = mid + 1
@@ -676,7 +492,8 @@ final class PlayerViewManager {
         }
 
         if resultIndex == nil {
-            let fallbackIndex = max(0, min(right, captions.count - 1))
+            // 字幕のない区間では次の行を表示位置にする。
+            let fallbackIndex = min(left, captions.count - 1)
             resultIndex = fallbackIndex
         }
         return resultIndex
@@ -693,6 +510,7 @@ final class PlayerViewManager {
         guard captions.indices.contains(currentCaptionIndex) else { return }
 
         let line = captions[currentCaptionIndex]
+        currentCaptionHasStarted = !isSeeking && playbackCurrentTime >= line.start
         if currentLineID != line.id {
             currentLineID = line.id
         }
@@ -704,8 +522,7 @@ final class PlayerViewManager {
     }
 
     private func updatePlaybackLogic(_ time: Double) {
-        guard !isSeeking, !isYouTubeSeeking, !captions.isEmpty else { return }
-        let epsilon = 0.05
+        guard !isSeeking, !captions.isEmpty else { return }
 
         if currentCaptionIndex >= captions.count {
             currentCaptionIndex = captions.count - 1
@@ -723,16 +540,12 @@ final class PlayerViewManager {
             }
         }
 
-        if time >= (currentLine.start - epsilon) && time < currentLine.end {
-            if currentCaptionIndex + 1 < captions.count {
-                let nextIndex = currentCaptionIndex + 1
-                let nextLine = captions[nextIndex]
-                if nextLine.start < currentLine.end && time >= (nextLine.start - epsilon) {
-                    currentCaptionIndex = nextIndex
-                    syncCurrentSubtitleLine()
-                }
+        if time >= currentLine.start && time < currentLine.end {
+            let nextIndex = currentCaptionIndex + 1
+            if captions.indices.contains(nextIndex), time >= captions[nextIndex].start {
+                setCurrentCaption(index: nextIndex)
+                return
             }
-
             syncCurrentSubtitleLine()
             return
         }
@@ -745,10 +558,10 @@ final class PlayerViewManager {
             if let store = settingsStore,
                store.videoAutoJumpToNextLine,
                gap >= 0.5,
-               time >= (currentLine.end - epsilon),
+               time >= currentLine.end,
                time < nextLine.start {
                 isSeeking = true
-                seekActiveBackend(to: nextLine.start)
+                seekPlayer(to: nextLine.start)
                 setCurrentCaption(index: nextIndex)
                 isSeeking = false
 
@@ -768,7 +581,7 @@ final class PlayerViewManager {
 
         isSeeking = true
         let startTime = captions[index].start
-        seekActiveBackend(to: startTime)
+        seekPlayer(to: startTime)
         setCurrentCaption(index: index)
         isSeeking = false
     }
@@ -777,7 +590,6 @@ final class PlayerViewManager {
         playbackObservationTask = Task { @MainActor [weak self, player] in
             for await status in Observations({ player.timeControlStatus }) {
                 guard let self, !Task.isCancelled else { return }
-                guard !self.activePlaybackUsesYouTube else { continue }
 
                 switch status {
                 case .playing:
@@ -807,9 +619,7 @@ final class PlayerViewManager {
     func setRate(_ newRate: Float) {
         rate = newRate
         tempRate = newRate
-        if activePlaybackUsesYouTube {
-            youtubeController?.setPlaybackRate(newRate)
-        } else if player.timeControlStatus == .playing {
+        if player.timeControlStatus == .playing {
             player.rate = newRate
         }
     }
@@ -819,53 +629,36 @@ final class PlayerViewManager {
         let requestID = UUID()
         subtitleSeekID = requestID
         isSeeking = true
+        // シーク先の行を表示しても、移動が完了するまでは強調しない。
+        currentCaptionHasStarted = false
         currentCaptionIndex = index
         currentLineID = line.id
 
-        if activePlaybackUsesYouTube {
-            isYouTubeSeeking = true
-            pendingYouTubeSeekTarget = line.start
-            seekActiveBackend(to: line.start)
-            playActiveBackend()
-            // Web プレイヤーは既存の時刻通知でシーク完了を判定する。
-        } else {
-            let item = player.currentItem
-            let finished = await player.seek(
-                to: CMTime(seconds: line.start, preferredTimescale: 600),
-                toleranceBefore: .zero,
-                toleranceAfter: .zero
-            )
-            guard subtitleSeekID == requestID else { return }
-            guard finished, player.currentItem === item, !activePlaybackUsesYouTube else {
-                isSeeking = false
-                return
-            }
-            playActiveBackend()
+        let item = player.currentItem
+        let finished = await player.seek(
+            to: CMTime(seconds: line.start, preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        )
+        guard subtitleSeekID == requestID else { return }
+        guard finished, player.currentItem === item else {
+            isSeeking = false
+            syncCaptionToCurrentPlayback()
+            return
         }
+        player.playImmediately(atRate: rate)
 
         guard subtitleSeekID == requestID else { return }
         isSeeking = false
+        syncCurrentSubtitleLine()
     }
 
     func playPlayer() {
-        playActiveBackend()
+        player.playImmediately(atRate: rate)
     }
 
     func pausePlayer() {
-        pauseActiveBackend()
-    }
-
-    private func activateYouTubeAudioSession() {
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .moviePlayback)
-
-            if #available(iOS 27.0, *) {
-                activateAudioSession(session)
-            }
-        } catch {
-            print("YouTube audio session activation failed: \(error.localizedDescription)")
-        }
+        player.pause()
     }
 
     func handleDeletedVideo(id: String) {
@@ -892,11 +685,7 @@ final class PlayerViewManager {
     func seek(to seconds: Double, completion: (@Sendable (Bool) -> Void)? = nil) {
         isSeeking = true
         let target = max(0, playbackDuration > 0 ? min(seconds, playbackDuration) : seconds)
-        if activePlaybackUsesYouTube {
-            isYouTubeSeeking = true
-            pendingYouTubeSeekTarget = target
-        }
-        seekActiveBackend(to: target)
+        seekPlayer(to: target)
         updateCaptionIndexForSeek(to: target)
         isSeeking = false
         completion?(true)
@@ -974,7 +763,6 @@ final class PlayerViewManager {
     }
 
     func resetPlayer() {
-        youtubeController?.pause()
         player.pause()
         player.cancelPendingPrerolls()
         player.currentItem?.cancelPendingSeeks()
@@ -991,10 +779,6 @@ final class PlayerViewManager {
         playerNowPlaying.nowPlayingVideoID = nil
         playerNowPlaying.nowPlayingArtwork = nil
 
-        youtubeCurrentTime = 0
-        youtubeDuration = 0
-        youtubeController = nil
-        activePlaybackUsesYouTube = true
 
         player.replaceCurrentItem(with: nil)
         isPlaying = false

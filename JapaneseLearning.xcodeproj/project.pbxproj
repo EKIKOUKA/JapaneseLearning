@@ -13,7 +13,7 @@
 		0EDB25B92FE449FD0091E0BF /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0EDB25B82FE449FD0091E0BF /* WidgetKit.framework */; };
 		0EDB25BB2FE449FD0091E0BF /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0EDB25BA2FE449FD0091E0BF /* SwiftUI.framework */; };
 		0EDB25CC2FE449FF0091E0BF /* VideoStatusExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0EDB25B72FE449FC0091E0BF /* VideoStatusExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		0EEFE0292FEFD02500BFC25F /* UtilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EEFE0282FEFD02500BFC25F /* UtilityTests.swift */; };
+		0EEFE1292FEFD02500BFC25F /* SubtitleRenderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EEFE1282FEFD02500BFC25F /* SubtitleRenderingTests.swift */; };
 		A10203040506070809101112 /* StripeApplePay in Frameworks */ = {isa = PBXBuildFile; productRef = A10203040506070809101113 /* StripeApplePay */; };
 		A10203040506070809101115 /* StripePayments in Frameworks */ = {isa = PBXBuildFile; productRef = A10203040506070809101116 /* StripePayments */; };
 		B10203040506070809101112 /* DeviceKit in Frameworks */ = {isa = PBXBuildFile; productRef = B10203040506070809101113 /* DeviceKit */; };
@@ -56,7 +56,7 @@
 		0EDB25B72FE449FC0091E0BF /* VideoStatusExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = VideoStatusExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		0EDB25B82FE449FD0091E0BF /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		0EDB25BA2FE449FD0091E0BF /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
-		0EEFE0282FEFD02500BFC25F /* UtilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UtilityTests.swift; sourceTree = "<group>"; };
+		0EEFE1282FEFD02500BFC25F /* SubtitleRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleRenderingTests.swift; sourceTree = "<group>"; };
 		7F086B992F6ABDE600288521 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = README.md; sourceTree = "<group>"; };
 		7F4336D12F70600400783EE3 /* JapaneseLearning.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = JapaneseLearning.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7F4336D22F70600400783EE3 /* JapaneseLearningTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = JapaneseLearningTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -156,7 +156,7 @@
 		0EEFE0272FEFD02200BFC25F /* JapaneseLearningTests */ = {
 			isa = PBXGroup;
 			children = (
-				0EEFE0282FEFD02500BFC25F /* UtilityTests.swift */,
+				0EEFE1282FEFD02500BFC25F /* SubtitleRenderingTests.swift */,
 			);
 			path = JapaneseLearningTests;
 			sourceTree = "<group>";
@@ -336,7 +336,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				0EEFE0292FEFD02500BFC25F /* UtilityTests.swift in Sources */,
+				0EEFE1292FEFD02500BFC25F /* SubtitleRenderingTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
