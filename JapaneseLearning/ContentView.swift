@@ -44,7 +44,7 @@ struct ContentView: View {
                 }
                 .tag(3)
 
-            AppleAccountView()
+            MenuView()
                 .tabItem {
                     Label("メニュー", systemImage: "line.3.horizontal")
                 }

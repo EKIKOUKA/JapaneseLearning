@@ -1,5 +1,5 @@
 //
-//  AppleAccountView.swift
+//  MenuView.swift
 //  JapaneseLearning
 //
 //  Created by Makoto on 2026/10/05.
@@ -8,7 +8,7 @@
 import SwiftUI
 import AuthenticationServices
 
-struct AppleAccountView: View {
+struct MenuView: View {
     @Environment(AppleAccountStore.self) private var accountStore
     @Environment(AppNavigationStore.self) private var navigationStore
     @State private var rawNonce = ""
@@ -29,47 +29,72 @@ struct AppleAccountView: View {
 
                 if accountStore.isSignedIn {
                     Section("クレジット") {
-                        NavigationLink("クレジットをチャージ") {
+                        NavigationLink {
                             ChargeView()
+                        } label: {
+                            Label("クレジットをチャージ", systemImage: "plus.circle")
                         }
-                        NavigationLink("クレジットの利用履歴") {
+                        NavigationLink {
                             CreditUsageHistoryView()
+                        } label: {
+                            Label("クレジットの利用履歴", systemImage: "clock.arrow.circlepath")
                         }
-                        NavigationLink("クレジットのチャージ履歴") {
+                        NavigationLink {
                             CreditChargeHistoryView()
+                        } label: {
+                            Label("クレジットのチャージ履歴", systemImage: "receipt")
                         }
                     }
                 }
 
                 Section("アプリ情報") {
-                    NavigationLink("プライバシーポリシー") {
+                    NavigationLink {
                         PrivacyPolicyView()
+                    } label: {
+                        Label("プライバシーポリシー", systemImage: "hand.raised")
                     }
-                    NavigationLink("ライセンス") {
+                    NavigationLink {
                         LicensesView()
+                    } label: {
+                        Label("ライセンス", systemImage: "doc.text")
                     }
                     AppVersionCheckView()
                 }
 
                 if accountStore.isSignedIn {
                     Section("サポート") {
-                        NavigationLink("ご意見・提案・要望") {
+                        NavigationLink {
 
+                        } label: {
+                            Label("ご意見・提案・要望", systemImage: "bubble.left")
                         }
                     }
 
                     Section("アカウント管理") {
-                        NavigationLink("ログイン中の端末") {
+                        NavigationLink {
                             LoginSessionsView()
+                        } label: {
+                            Label("ログイン中の端末", systemImage: "laptopcomputer.and.iphone")
                         }
                         
-                        Button("ログアウト", role: .confirm) {
-                            Task { await accountStore.signOut() }
+                        Button(role: .confirm) {
+                            Task {
+                                await accountStore.signOut()
+                            }
+                        } label: {
+                            Label("ログアウト", systemImage: "rectangle.portrait.and.arrow.right")
                         }
                         .disabled(accountStore.isAccountOperationBlocked)
 
-                        Button("アカウントを削除", role: .destructive) {
+                        Button(role: .destructive) {
                             showingDeleteConfirmation = true
+                        } label: {
+                            Label {
+                                Text("アカウントを削除")
+                            } icon: {
+                                Image(systemName: "trash")
+                                    .foregroundStyle(.red)
+                            }
                         }
                         .disabled(accountStore.isAccountOperationBlocked)
                     }
