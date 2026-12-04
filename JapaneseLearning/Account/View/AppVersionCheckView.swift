@@ -33,9 +33,13 @@ struct AppVersionCheckView: View {
     }
 
     var body: some View {
-        LabeledContent("バージョン", value: installedVersion ?? "—")
+        LabeledContent {
+            Text(installedVersion ?? "—")
+        } label: {
+            Label("バージョン", systemImage: "info.circle")
+        }
 
-        Button("アップデートを確認") {
+        Button {
             guard !isChecking else { return }
             isChecking = true
             result = nil
@@ -43,6 +47,8 @@ struct AppVersionCheckView: View {
             Task {
                 await checkVersion()
             }
+        } label: {
+            Label("アップデートを確認", systemImage: "arrow.clockwise")
         }
         .disabled(isChecking)
 
@@ -55,7 +61,9 @@ struct AppVersionCheckView: View {
                 case .current:
                     Text("アップデートはありません。").foregroundStyle(.secondary)
                 case let .update(version, url):
-                    Link("App Storeでバージョン \(version) を開く", destination: url)
+                    Link(destination: url) {
+                        Label("App Storeでバージョン \(version) を開く", systemImage: "arrow.up.right.square")
+                    }
                 case .unavailable:
                     Text("このストアで公開バージョンを確認できませんでした。").foregroundStyle(.secondary)
                 case .failed:

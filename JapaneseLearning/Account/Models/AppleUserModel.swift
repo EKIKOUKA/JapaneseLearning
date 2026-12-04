@@ -24,7 +24,6 @@ struct LoginSession: Decodable, Identifiable {
     let id: String
     let deviceName: String?
     let clientID: String?
-    let appVersion: String?
     let lastSeenAt: String?
     let isCurrent: Int
 }

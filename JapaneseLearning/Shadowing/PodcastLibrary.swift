@@ -37,6 +37,19 @@ final class PodcastLibrary {
         try saveEpisodes(episodes.filter { $0.id != episode.id })
     }
 
+    func updatePlaybackProgress(for episodeID: String, currentTime: Double) {
+        guard currentTime.isFinite,
+              let index = episodes.firstIndex(where: { $0.id == episodeID }) else { return }
+
+        var updatedEpisodes = episodes
+        updatedEpisodes[index].currentTime = max(0, currentTime)
+        do {
+            try saveEpisodes(updatedEpisodes)
+        } catch {
+            print("Podcast playback progress could not be saved: \(error)")
+        }
+    }
+
     func transcript(for episode: PodcastEpisode) throws -> PodcastTranscriptCache? {
         try read(PodcastTranscriptCache.self, at: captionFilename(episode))
     }

@@ -51,6 +51,7 @@ final class PlayerViewManager {
 
     // Playback State
     var isPlaying = false
+    private(set) var podcastAudioMeter: PodcastAudioMeter?
     var isVideoLoading = true
     var isProgressing = false
     var rate: Float = 1.0
@@ -60,6 +61,7 @@ final class PlayerViewManager {
     private(set) var currentLineID: String? = nil
     private(set) var scrollToCurrentLineRequest = 0
     private var currentCaptionIndex: Int = 0
+    private(set) var currentCaptionHasStarted = false
     private(set) var isLoopingSingleLine = false
 
     var hasActivePlayback: Bool = false
@@ -97,6 +99,9 @@ final class PlayerViewManager {
 
     func startVideo(_ video: VideoItem) {
         let isDifferentVideo = currentVideoItem?.id != video.id
+
+        // ミニプレイヤー等から現在再生中の同一動画を展開した場合は、
+        // オーディオセッション再設定や状態再構築をスキップして高速復帰し、画面のちらつき・黒画面を防ぐ。
         if !isDifferentVideo && hasActivePlayback {
             isDetailVisible = true
             syncCaptionToCurrentPlayback()
@@ -114,6 +119,10 @@ final class PlayerViewManager {
                 playbackVideo.currentTime = currentVideoItem?.currentTime ?? video.currentTime
             }
             playbackVideo.rate = rate
+        }
+
+        if isDifferentVideo {
+            saveCurrentProgressBeforeSwitch()
         }
 
         isDetailVisible = true
@@ -155,6 +164,7 @@ final class PlayerViewManager {
         }
 
         currentVideoItem = video
+        podcastAudioMeter = nil
         playerNowPlaying.nowPlayingTitle = video.title.cleanedVideoTitle
         playerNowPlaying.nowPlayingVideoID = video.id
         rate = video.rate
@@ -166,10 +176,9 @@ final class PlayerViewManager {
         }
 
         if !isSameVideo,
-           let thumbnailURL = LocalThumbnailStorage.existingFileURL(for: video.id),
-           let image = UIImage(contentsOfFile: thumbnailURL.path) {
-                self.playerNowPlaying.nowPlayingArtwork = image
-                self.playerNowPlaying.updateNowPlayingMetadata()
+           let image = ThumbnailRemovingBlackBorders.image(for: video) {
+            playerNowPlaying.nowPlayingArtwork = image
+            playerNowPlaying.updateNowPlayingMetadata()
         }
 
         startLoadVideo(for: video)
@@ -193,7 +202,7 @@ final class PlayerViewManager {
         guard currentVideoItem?.id == videoItem.id else { return }
 
         if let episode = PodcastLibrary.shared.episode(id: videoItem.id) {
-            setupPlayer(with: episode.audioURL)
+            setupPlayer(with: episode.audioURL, metersPodcastAudio: true)
             isProgressing = false
             return
         }
@@ -218,9 +227,25 @@ final class PlayerViewManager {
     }
 
     // Player Setup & Restoration
-    private func setupPlayer(with url: URL) {
+    private func setupPlayer(with url: URL, metersPodcastAudio: Bool = false) {
         let asset = AVURLAsset(url: url)
         let playerItem = AVPlayerItem(asset: asset)
+
+        if metersPodcastAudio {
+            let meter = PodcastAudioMeter()
+            podcastAudioMeter = meter
+            if #available(iOS 27.0, *) {
+                playerItem.audioMix = meter.makeAudioMix()
+            } else {
+                Task { [weak self] in
+                    guard let tracks = try? await asset.loadTracks(withMediaType: .audio),
+                          let track = tracks.first,
+                          self?.player.currentItem === playerItem,
+                          self?.podcastAudioMeter === meter else { return }
+                    playerItem.audioMix = meter.makeAudioMix(track: track)
+                }
+            }
+        }
 
         playerItem.audioTimePitchAlgorithm = .timeDomain
         playerItem.preferredForwardBufferDuration = 6
@@ -236,7 +261,6 @@ final class PlayerViewManager {
         guard let video = currentVideoItem else { return }
         setPresentationObserver(playerItem, video: video)
         setupPlayerStatusObserver(playerItem)
-
         player.automaticallyWaitsToMinimizeStalling = true
     }
 
@@ -249,14 +273,14 @@ final class PlayerViewManager {
         periodicTimeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.10, preferredTimescale: 600),
             queue: .main
-        ) { [weak self] time in
+        ) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
 
                 self.playerNowPlaying.updateNowPlayingProgress()
 
                 guard self.player.currentItem != nil else { return }
-                let currentTime = time.seconds
+                let currentTime = self.playbackCurrentTime
                 guard currentTime.isFinite else { return }
                 self.updatePlaybackLogic(currentTime)
             }
@@ -291,21 +315,22 @@ final class PlayerViewManager {
                 guard let self, !Task.isCancelled else { return }
 
                 switch status {
-                case .readyToPlay:
-                    self.restorePlayProgress()
-                    return
+                    case .readyToPlay:
+                        guard self.player.currentItem === playerItem else { return }
+                        self.restorePlayProgress()
+                        return
 
-                case .failed:
-                    self.isVideoLoading = false
-                    print("❌ Player Item Failed: \(String(describing: playerItem.error?.localizedDescription))")
-                    print("❌ Error Detail: \(String(describing: playerItem.error))")
-                    return
+                    case .failed:
+                        self.isVideoLoading = false
+                        print("❌ Player Item Failed: \(String(describing: playerItem.error?.localizedDescription))")
+                        print("❌ Error Detail: \(String(describing: playerItem.error))")
+                        return
 
-                case .unknown:
-                    continue
+                    case .unknown:
+                        continue
 
-                @unknown default:
-                    continue
+                    @unknown default:
+                        continue
                 }
             }
         }
@@ -396,8 +421,12 @@ final class PlayerViewManager {
     }
 
     private func saveProgress(videoItem: VideoItem, currentTime: Double, rate: Float) async {
-        guard PodcastLibrary.shared.episode(id: videoItem.id) == nil else { return }
         guard currentTime.isFinite else { return }
+
+        if PodcastLibrary.shared.episode(id: videoItem.id) != nil {
+            PodcastLibrary.shared.updatePlaybackProgress(for: videoItem.id, currentTime: currentTime)
+            return
+        }
 
         var updatedVideo = videoItem
         updatedVideo.currentTime = currentTime
@@ -444,7 +473,7 @@ final class PlayerViewManager {
         if currentCaptionIndex < captions.count {
             let current = captions[currentCaptionIndex]
 
-            if time >= (current.start - epsilon) && time < current.end {
+            if time >= current.start && time < current.end {
                 setCurrentCaption(index: currentCaptionIndex)
                 return
             }
@@ -455,7 +484,7 @@ final class PlayerViewManager {
             let previousIndex = currentCaptionIndex - 1
             let previous = captions[previousIndex]
 
-            if time >= (previous.start - epsilon) && time < previous.end {
+            if time >= previous.start && time < previous.end {
                 setCurrentCaption(index: previousIndex)
                 return
             }
@@ -466,7 +495,7 @@ final class PlayerViewManager {
             let nextIndex = currentCaptionIndex + 1
             let next = captions[nextIndex]
 
-            if time >= (next.start - epsilon) && time < next.end {
+            if time >= next.start && time < next.end {
                 setCurrentCaption(index: nextIndex)
                 return
             }
@@ -487,8 +516,6 @@ final class PlayerViewManager {
     private func binarySearchCaptionIndex(time: Double) -> Int? {
         guard !captions.isEmpty else { return nil }
 
-        let epsilon = 0.05
-
         var left = 0
         var right = captions.count - 1
         var resultIndex: Int?
@@ -497,10 +524,10 @@ final class PlayerViewManager {
             let mid = (left + right) / 2
             let line = captions[mid]
 
-            if time >= (line.start - epsilon) && time < line.end {
+            if time >= line.start && time < line.end {
                 resultIndex = mid
                 break
-            } else if time < (line.start - epsilon) {
+            } else if time < line.start {
                 right = mid - 1
             } else {
                 left = mid + 1
@@ -508,7 +535,8 @@ final class PlayerViewManager {
         }
 
         if resultIndex == nil {
-            let fallbackIndex = max(0, min(right, captions.count - 1))
+            // 字幕のない区間では次の行を表示位置にする。
+            let fallbackIndex = min(left, captions.count - 1)
             resultIndex = fallbackIndex
         }
         return resultIndex
@@ -525,6 +553,7 @@ final class PlayerViewManager {
         guard captions.indices.contains(currentCaptionIndex) else { return }
 
         let line = captions[currentCaptionIndex]
+        currentCaptionHasStarted = !isSeeking && playbackCurrentTime >= line.start
         if currentLineID != line.id {
             currentLineID = line.id
         }
@@ -555,16 +584,12 @@ final class PlayerViewManager {
             }
         }
 
-        if time >= (currentLine.start - epsilon) && time < currentLine.end {
-            if currentCaptionIndex + 1 < captions.count {
-                let nextIndex = currentCaptionIndex + 1
-                let nextLine = captions[nextIndex]
-                if nextLine.start < currentLine.end && time >= (nextLine.start - epsilon) {
-                    currentCaptionIndex = nextIndex
-                    syncCurrentSubtitleLine()
-                }
+        if time >= currentLine.start && time < currentLine.end {
+            let nextIndex = currentCaptionIndex + 1
+            if captions.indices.contains(nextIndex), time >= captions[nextIndex].start {
+                setCurrentCaption(index: nextIndex)
+                return
             }
-
             syncCurrentSubtitleLine()
             return
         }
@@ -577,7 +602,7 @@ final class PlayerViewManager {
             if let store = settingsStore,
                store.videoAutoJumpToNextLine,
                gap >= 0.5,
-               time >= (currentLine.end - epsilon),
+               time >= currentLine.end,
                time < nextLine.start {
                 isSeeking = true
                 seekPlayer(to: nextLine.start)
@@ -648,6 +673,8 @@ final class PlayerViewManager {
         let requestID = UUID()
         subtitleSeekID = requestID
         isSeeking = true
+        // シーク先の行を表示しても、移動が完了するまでは強調しない。
+        currentCaptionHasStarted = false
         currentCaptionIndex = index
         currentLineID = line.id
 
@@ -658,9 +685,16 @@ final class PlayerViewManager {
             toleranceAfter: .zero
         )
         guard subtitleSeekID == requestID else { return }
+        guard finished, player.currentItem === item else {
+            isSeeking = false
+            syncCaptionToCurrentPlayback()
+            return
+        }
+        player.playImmediately(atRate: rate)
+
+        guard subtitleSeekID == requestID else { return }
         isSeeking = false
-        guard finished, player.currentItem === item else { return }
-        playPlayer()
+        syncCurrentSubtitleLine()
     }
 
     func playPlayer() {
@@ -790,6 +824,7 @@ final class PlayerViewManager {
         playerNowPlaying.nowPlayingArtwork = nil
 
         player.replaceCurrentItem(with: nil)
+        podcastAudioMeter = nil
         isPlaying = false
         playerNowPlaying.clearNowPlayingInfo()
     }

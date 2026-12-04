@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Foundation
 
 struct PodcastArtwork: View {
     let url: URL?
@@ -29,6 +30,7 @@ struct PodcastArtworkImage: View {
     private var placeholder: some View {
         ZStack {
             Rectangle().fill(Color(red: 0.12, green: 0.16, blue: 0.22))
+
             Image(systemName: "waveform")
                 .font(.title2)
                 .foregroundStyle(.white.opacity(0.7))
@@ -45,22 +47,90 @@ private struct PodcastArtworkLoader<Artwork: View, Placeholder: View>: View {
     var body: some View {
         AsyncImage(url: url ?? fallbackURL) { phase in
             switch phase {
-            case .success(let image):
-                artwork(image)
-            case .failure where url != nil && fallbackURL != nil && url != fallbackURL:
-                AsyncImage(url: fallbackURL, content: artwork, placeholder: placeholder)
-            default:
-                placeholder()
+                case .success(let image):
+                    artwork(image)
+                case .failure where url != nil && fallbackURL != nil && url != fallbackURL:
+                    AsyncImage(url: fallbackURL, content: artwork, placeholder: placeholder)
+                default:
+                    placeholder()
             }
         }
         .accessibilityHidden(true)
     }
 }
 
+struct PodcastPlayButtonAnchor: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
 struct PodcastEpisodeLabel: View {
     let episode: PodcastEpisode
+    var homeStyle = false
 
     var body: some View {
+        if homeStyle {
+            homeLabel
+        } else {
+            catalogLabel
+        }
+    }
+
+    private var homeLabel: some View {
+        HStack(spacing: 14) {
+            PodcastArtwork(url: episode.artworkURL, fallbackURL: episode.showArtworkURL, size: 96)
+
+            VStack(alignment: .leading, spacing: 5) {
+                if let date = episode.publishedDate {
+                    Text(date.formatted(.dateTime.month(.defaultDigits).day()))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+
+                Text(episode.title)
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+
+                HStack(spacing: 8) {
+                    // The play control is layered above the navigation link.
+                    Color.clear.frame(width: 24, height: 24)
+                        .anchorPreference(key: PodcastPlayButtonAnchor.self, value: .bounds) { $0 }
+
+                    if let duration = episode.durationSeconds, duration > 0 {
+                        GeometryReader { geometry in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(.secondary.opacity(0.22))
+                                Capsule()
+                                    .fill(Color.accentColor)
+                                    .frame(width: geometry.size.width * progressFraction)
+                            }
+                        }
+                        .frame(width: 42)
+                        .frame(height: 4)
+
+                        Text(durationLabel(duration))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(Color.accentColor.opacity(0.11), in: Capsule())
+                .fixedSize(horizontal: true, vertical: false)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 116, alignment: .topLeading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private var catalogLabel: some View {
         HStack(spacing: 12) {
             PodcastArtwork(url: episode.artworkURL, fallbackURL: episode.showArtworkURL, size: 60)
             VStack(alignment: .leading, spacing: 4) {
@@ -70,7 +140,7 @@ struct PodcastEpisodeLabel: View {
                     .lineLimit(2)
                 Text(episode.show)
                     .lineLimit(1)
-                metadata
+                catalogMetadata
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -79,11 +149,13 @@ struct PodcastEpisodeLabel: View {
         .contentShape(Rectangle())
     }
 
-    private var metadata: some View {
+    private var catalogMetadata: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
                 Text(episode.language.displayName)
-                if let date = episode.publishedDate { Text(date.formatted(date: .abbreviated, time: .omitted)) }
+                if let date = episode.publishedDate {
+                    Text(date.formatted(date: .abbreviated, time: .omitted))
+                }
                 if let duration = episode.durationSeconds {
                     Text(Duration.seconds(duration).formatted(.time(pattern: .hourMinuteSecond)))
                 }
@@ -91,6 +163,78 @@ struct PodcastEpisodeLabel: View {
             Text(episode.language.displayName)
         }
         .lineLimit(1)
+    }
+
+    private func durationLabel(_ seconds: Double) -> String {
+        let totalMinutes = max(0, Int(seconds / 60))
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        return hours > 0 ? "\(hours)時間\(minutes)分" : "\(minutes)分"
+    }
+
+    private var progressFraction: CGFloat {
+        guard let duration = episode.durationSeconds, duration > 0 else { return 0 }
+        return CGFloat(min(1, max(0, (episode.currentTime ?? 0) / duration)))
+    }
+}
+
+struct PodcastEpisodePlayButton: View {
+    let episode: PodcastEpisode
+    let isPlaying: Bool
+    let audioMeter: PodcastAudioMeter?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Group {
+                if isPlaying {
+                    LiveAudioWaveform(meter: audioMeter)
+                } else {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 15, weight: .bold))
+                }
+            }
+            .foregroundStyle(Color.accentColor)
+            .frame(width: 24, height: 24)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isPlaying ? "\(episode.title)を再生中" : "\(episode.title)を再生")
+    }
+}
+
+private struct LiveAudioWaveform: View {
+    let meter: PodcastAudioMeter?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: reduceMotion || meter == nil)) { _ in
+            let heights = barHeights
+            HStack(alignment: .center, spacing: 2) {
+                ForEach(heights.indices, id: \.self) { index in
+                    Capsule()
+                        .frame(width: 2.5, height: heights[index])
+                }
+            }
+            .frame(width: 22, height: 24)
+            .animation(.linear(duration: 0.045), value: heights)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var barHeights: [CGFloat] {
+        if reduceMotion { return [5, 11, 17, 11, 5] }
+        guard let levels = meter?.levels else {
+            return Array(repeating: 2.5, count: PodcastAudioMeter.barCount)
+        }
+        let decibels = levels.map { 20 * log10(max($0, 0.0001)) }
+        let peak = decibels.max() ?? -80
+        let activity = min(1, max(0, (peak + 49) / 31))
+        let midpoint = decibels.sorted()[PodcastAudioMeter.barCount / 2]
+        return decibels.map { value in
+            let contrast = min(1, max(0, 0.55 + (value - midpoint) / 7))
+            return CGFloat(2.5 + 19 * activity * contrast)
+        }
     }
 }
 
@@ -119,16 +263,20 @@ struct PodcastEpisodeDetails: View {
                     Text(Duration.seconds(duration).formatted(.time(pattern: .hourMinuteSecond)))
                 }
             }
+
             Button(action: onPlay) {
                 Label("再生", systemImage: "play.fill")
             }
             .buttonStyle(.borderedProminent)
             .disabled(isArtworkLoading)
+
             Link("Apple Podcastsで聴く", destination: episode.source)
+
             if let summary = episode.summary {
                 Text(cleaned(summary))
                     .textSelection(.enabled)
             }
+
             NavigationLink {
                 PodcastShowDetails(episode: episode)
             } label: {
@@ -139,7 +287,6 @@ struct PodcastEpisodeDetails: View {
         .padding(20)
         .frame(maxWidth: .infinity)
     }
-
 }
 
 private struct PodcastShowDetails: View {
@@ -255,6 +402,7 @@ private struct PodcastDetailLayout<Content: View>: View {
             let image = Image(uiImage: loadedArtwork)
             let topBlend = size * 0.1
             let bottomBlend = size * 0.15
+
             ZStack(alignment: .top) {
                 VStack(spacing: 0) {
                     PodcastArtworkEdge(image: image, width: width, imageHeight: width, height: topHeight + topBlend, alignment: .top)
@@ -299,7 +447,6 @@ private struct PodcastDetailLayout<Content: View>: View {
                 }
         }
     }
-
 }
 
 struct PodcastArtworkEdge: View {

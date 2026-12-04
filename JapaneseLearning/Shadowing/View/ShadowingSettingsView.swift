@@ -43,7 +43,7 @@ struct ShadowingSettingsSheetView: View {
                     Toggle("次の文へ自動移動", isOn: $settingsStoreBindable.videoAutoJumpToNextLine)
                 }
 
-                Section(footer: Text("字幕の色を変更します")) {
+                Section(footer: Text("字幕の色を変更します。")) {
                     ColorPicker("字幕の色", selection: settingsStore.videoSubtitleFontColorBinding, supportsOpacity: true)
                 }
 
@@ -59,6 +59,10 @@ struct ShadowingSettingsSheetView: View {
 
                 Section(footer: Text("単語の上に発音（ルビ）を表示します。")) {
                     Toggle("発音を表示", isOn: $settingsStoreBindable.showShadowingSubtitlesRuby)
+                }
+
+                Section(footer: Text("ビデオのピクチャ・イン・ピクチャ（PiP）を許可します。")) {
+                    Toggle("ピクチャ・イン・ピクチャ", isOn: $settingsStoreBindable.videoAllowsPictureInPicturePlayback)
                 }
 
                 Section() {

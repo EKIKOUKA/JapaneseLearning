@@ -34,6 +34,7 @@ final class KaraokeLayerRenderer {
     let layer = CALayer()
     private var strips: [Strip] = []
     private var animationStart: Double?
+    private var previousPlaybackTarget: Double?
 
     func addRubyRun(
         bounds: CGRect, ink: CGRect, scale: CGFloat,
@@ -141,6 +142,8 @@ final class KaraokeLayerRenderer {
             let span = width * 2 + feather
             mask.frame = CGRect(x: 0, y: 0, width: span, height: highlight.bounds.height)
             mask.locations = [0, NSNumber(value: Double(width / span)), NSNumber(value: Double((width + feather) / span)), 1]
+            // アニメーションが適用される前も、未再生の文字を強調しない。
+            mask.position.x = span / 2 - width - feather
             highlight.mask = mask
             layer.addSublayer(dim)
             layer.addSublayer(highlight)
@@ -167,12 +170,25 @@ final class KaraokeLayerRenderer {
         // beginTime が 0 だと追加時刻が使われるため、最初の断片にも明示的な開始時刻を与える。
         let start = animationStart ?? ((strips.map { $0.fragment.segment.start }.min() ?? time) - 1)
         let now = CACurrentMediaTime()
-        let target = time - start
-        if isNew || layer.speed != rate || abs(layer.convertTime(now, from: nil) - target) > (rate == 0 ? 0 : 0.05) {
+        // シーク待機中も親レイヤーのローカル時刻を有効範囲に保つ。
+        let target = max(0, time - start)
+        let displayed = layer.convertTime(now, from: nil)
+        let movedBackward = previousPlaybackTarget.map { target < $0 } ?? false
+        previousPlaybackTarget = target
+
+        // 再生時計が一時的に遅れたら、掃色を巻き戻さず、その位置で追いつくまで待つ。
+        // 実際に後方へシークした場合は、新しい再生位置をそのまま使う。
+        let canHold = !isNew && !movedBackward && rate > 0
+        let hold = canHold && displayed - target > (layer.speed == 0 ? 0 : 0.05)
+        let nextRate: Float = hold ? 0 : rate
+        let nextTime = canHold ? max(displayed, target) : target
+        if isNew || movedBackward || layer.speed != nextRate ||
+            abs(displayed - nextTime) > (rate == 0 ? 0 : 0.05) {
             layer.beginTime = layer.superlayer?.convertTime(now, from: nil) ?? now
-            layer.timeOffset = target
-            layer.speed = rate
+            layer.timeOffset = nextTime
+            layer.speed = nextRate
         }
+
         if isNew {
             animationStart = start
             for strip in strips {
@@ -223,7 +239,7 @@ final class KaraokeLayerRenderer {
         strip.dim.add(dim, forKey: "subtitleDim")
 
         let lift = CABasicAnimation(keyPath: "transform.translation.y")
-        lift.beginTime = segment.end - start
+        lift.beginTime = segment.start + duration / 2 - start
         lift.duration = liftDuration
         lift.fromValue = 0
         lift.toValue = -liftHeight
@@ -231,6 +247,7 @@ final class KaraokeLayerRenderer {
         lift.fillMode = .both
         lift.isRemovedOnCompletion = false
         strip.highlight.add(lift, forKey: "subtitleLift")
+        strip.dim.add(lift, forKey: "subtitleLift")
     }
 
     func update(time: Double, liftDuration: Double, liftHeight: CGFloat) {
@@ -245,7 +262,8 @@ final class KaraokeLayerRenderer {
             let progress = min(1, max(0, (time - segment.start) / (segment.end - segment.start)))
             let last = fragment.offsets.count - 1
             let cursor = min(Double(last), max(0, Double(fragment.segmentOffset - fragment.rangeStart) + Double(fragment.segmentLength) * progress))
-            let t = CGFloat(min(1, max(0, (time - segment.end) / liftDuration)))
+            let liftStart = segment.start + (segment.end - segment.start) / 2
+            let t = CGFloat(min(1, max(0, (time - liftStart) / liftDuration)))
             guard cursor != strip.lastCursor || t != strip.lastLift else { continue }
             strips[i].lastCursor = cursor
             strips[i].lastLift = t
@@ -256,12 +274,13 @@ final class KaraokeLayerRenderer {
             let complete = cursor >= Double(last)
             strip.dim.isHidden = complete
             strip.highlight.isHidden = swept <= 0
+            let liftTransform = CATransform3DMakeTranslation(0, -t * t * (3 - 2 * t) * liftHeight, 0)
+            strip.dim.transform = liftTransform
+            strip.highlight.transform = liftTransform
             
             if complete {
                 strip.highlight.mask = nil
-                strip.highlight.transform = CATransform3DMakeTranslation(0, -t * t * (3 - 2 * t) * liftHeight, 0)
             } else {
-                strip.highlight.transform = CATransform3DIdentity
                 if strip.highlight.mask == nil { strip.highlight.mask = strip.mask }
                 let width = strip.highlight.bounds.width
                 let feather = min(14, width / 2)

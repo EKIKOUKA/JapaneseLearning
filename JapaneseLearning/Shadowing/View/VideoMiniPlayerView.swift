@@ -23,13 +23,13 @@ struct VideoMiniPlayerView: View {
     var body: some View {
         if let video = playerVM.currentVideoItem, playerVM.player.currentItem != nil {
             HStack(spacing: 0) {
-                if isExpanded || video.title.cleanedVideoTitle.textWidth < 155 {
-                    if let artwork = playerVM.playerNowPlaying.nowPlayingArtwork {
+                if placement == .expanded || video.title.cleanedVideoTitle.textWidth < 155 {
+                    if let artwork = ThumbnailRemovingBlackBorders.image(for: video)  {
                         Image(uiImage: artwork)
                             .resizable()
-                            .scaledToFill()
-                            .frame(width: 56, height: 32)
-                            .clipShape(.rect(cornerRadius: 8))
+                            .scaledToFit()
+                            .frame(height: 30)
+                            .clipShape(.rect(cornerRadius: 5))
                             .padding(.trailing, 4)
                     }
                 }
@@ -59,7 +59,7 @@ struct VideoMiniPlayerView: View {
                     .buttonStyle(PressScaleButtonStyle())
                 }
             }
-            .padding(.leading, 14)
+            .padding(.leading, 16)
             .padding(.trailing, 6)
             .contentShape(Rectangle())
             .matchedTransitionSourceIfAvailable(

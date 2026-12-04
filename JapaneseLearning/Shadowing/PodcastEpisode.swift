@@ -15,6 +15,7 @@ struct PodcastEpisode: Codable, Hashable, Identifiable {
     var summary: String?
     var showSummary: String?
     var publishedDate: Date?
+    var currentTime: Double?
 
     var id: String {
         let bytes = SHA256.hash(data: Data(audioURL.absoluteString.utf8))
@@ -22,7 +23,14 @@ struct PodcastEpisode: Codable, Hashable, Identifiable {
     }
 
     var video: VideoItem {
-        VideoItem(id: id, title: title, durationSeconds: durationSeconds, aspectRatio: 16.0 / 9.0, contentLanguage: language)
+        VideoItem(
+            id: id,
+            title: title,
+            durationSeconds: durationSeconds,
+            currentTime: currentTime,
+            aspectRatio: 16.0 / 9.0,
+            contentLanguage: language
+        )
     }
 
     static let sample = PodcastEpisode(

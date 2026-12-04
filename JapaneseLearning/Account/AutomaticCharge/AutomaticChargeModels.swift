@@ -4,6 +4,7 @@
 //
 //  Created by 宇都宮　誠 on 2026/11/02.
 //
+
 import Foundation
 
 struct AutomaticChargeSetting: Decodable, Identifiable {

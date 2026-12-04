@@ -81,6 +81,7 @@ struct VideoDetailsView: View {
                                 isLandscape: isLandscape,
                                 isPlayerReady: playerVM.currentVideoItem?.id == videoID && !playerVM.isVideoLoading
                             )
+                            .padding(.leading, videoLeadingInset)
                             .simultaneousGesture(
                                 DragGesture(minimumDistance: 8, coordinateSpace: .global)
                                     .onChanged { value in
@@ -577,18 +578,20 @@ private struct SubtitlesRowView: View, Equatable {
             !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         } ?? []
         let supportsKaraokeEffects = Set(timedSegments.map(\.start)).count > 1
+        let hasStarted = isActive && playerVM.currentCaptionHasStarted
         let hasFragmentTiming = isActive && supportsKaraokeEffects
         let usesKeyframes = KaraokeLayerRenderer.isEnabled && KaraokeLayerRenderer.usesKeyframes
 
         ZStack(alignment: .leading) {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color.white.opacity(tapHighlight ? 0.15 : 0))
+                .animation(.easeInOut(duration: tapHighlight ? 0.08 : 0.5), value: tapHighlight)
                 .padding(.horizontal, 10)
 
             // 描画更新時にプレーヤーの時刻を読み、再生速度の変更やシークに追従する。
             TimelineView(.animation(
                 minimumInterval: usesKeyframes ? 0.1 : nil,
-                paused: scenePhase != .active || !hasFragmentTiming || (!usesKeyframes && !playerVM.isPlaying)
+                paused: scenePhase != .active || !hasFragmentTiming || !hasStarted || (!usesKeyframes && !playerVM.isPlaying)
             )) { _ in
                 RubyLabel(
                     text: line.text,
@@ -597,9 +600,9 @@ private struct SubtitlesRowView: View, Equatable {
                     fontStyle: fontStyle,
                     fontColor: karaokeEffectsEnabled ? fontColor : .white,
                     karaokeSegments: hasFragmentTiming ? line.segments : nil,
-                    karaokeTime: hasFragmentTiming ? playerVM.playbackCurrentTime : 0,
+                    karaokeTime: hasFragmentTiming && hasStarted ? playerVM.playbackCurrentTime : 0,
                     karaokeAnimationRate: usesKeyframes && hasFragmentTiming
-                        ? (scenePhase == .active && playerVM.isPlaying && playerVM.player.timeControlStatus == .playing ? playerVM.player.rate : 0)
+                        ? (hasStarted && scenePhase == .active && playerVM.isPlaying && playerVM.player.timeControlStatus == .playing ? playerVM.player.rate : 0)
                         : nil,
                     onTapWord: { word in
                         if isActive {
@@ -614,6 +617,11 @@ private struct SubtitlesRowView: View, Equatable {
                         onTapLine()
                     }
                 )
+            }
+            // 行の強調やタップのアニメーションを字幕レイヤーに伝えない。
+            .transaction { transaction in
+                transaction.animation = nil
+                transaction.disablesAnimations = true
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 10)
@@ -636,16 +644,12 @@ private struct SubtitlesRowView: View, Equatable {
     }
 
     private func triggerHighlight() {
-        withAnimation(.easeOut(duration: 0.08)) {
-            tapHighlight = true
-        }
+        tapHighlight = true
 
         Task {
             try? await Task.sleep(for: .seconds(0.2))
 
-            withAnimation(.easeInOut(duration: 0.5)) {
-                tapHighlight = false
-            }
+            tapHighlight = false
         }
     }
 }

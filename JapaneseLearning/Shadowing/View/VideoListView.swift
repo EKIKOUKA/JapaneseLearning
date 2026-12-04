@@ -11,6 +11,7 @@ struct VideoListView: View {
     let onSelectVideo: (String) -> Void
 
     @Environment(\.transitionNamespace) private var transitionNamespace
+    @Environment(PlayerViewManager.self) private var playerVM
     @State private var showSettingSheet = false
     @State private var podcastLibrary = PodcastLibrary.shared
     @State private var showPodcastCatalog = false
@@ -25,19 +26,35 @@ struct VideoListView: View {
         }
 
         if !podcastLibrary.episodes.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 14) {
                 ForEach(podcastLibrary.episodes) { episode in
                     NavigationLink {
                         PodcastEpisodeDetails(episode: episode) {
                             onSelectVideo(episode.id)
                         }
                     } label: {
-                        PodcastEpisodeLabel(episode: episode)
+                        PodcastEpisodeLabel(episode: episode, homeStyle: true)
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
+                    .overlayPreferenceValue(PodcastPlayButtonAnchor.self) { anchor in
+                        GeometryReader { geometry in
+                            if let anchor {
+                                let slot = geometry[anchor]
+                                PodcastEpisodePlayButton(
+                                    episode: episode,
+                                    isPlaying: playerVM.isPlaying && !playerVM.isVideoLoading
+                                        && playerVM.currentVideoItem?.id == episode.id,
+                                    audioMeter: playerVM.podcastAudioMeter
+                                ) {
+                                    onSelectVideo(episode.id)
+                                }
+                                .position(x: slot.midX, y: slot.midY)
+                            }
+                        }
+                    }
                     .matchedTransitionSourceIfAvailable(id: "list-\(episode.id)", in: transitionNamespace)
                     .contextMenu {
                         Button("一覧から削除", systemImage: "trash", role: .destructive) {
