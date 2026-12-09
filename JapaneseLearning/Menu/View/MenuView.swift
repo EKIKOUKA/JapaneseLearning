@@ -35,11 +35,6 @@ struct MenuView: View {
                             Label("クレジットをチャージ", systemImage: "plus.circle")
                         }
                         NavigationLink {
-                            CreditUsageHistoryView()
-                        } label: {
-                            Label("クレジットの利用履歴", systemImage: "clock.arrow.circlepath")
-                        }
-                        NavigationLink {
                             CreditChargeHistoryView()
                         } label: {
                             Label("クレジットのチャージ履歴", systemImage: "receipt")

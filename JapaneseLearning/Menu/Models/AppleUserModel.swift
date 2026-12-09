@@ -91,24 +91,6 @@ struct StripeTestIntent: Decodable {
 }
 
 
-struct CreditUsageRecord: Codable, Identifiable {
-    let id: Int
-    let videoTitle: String
-    let mode: String
-    let creditsUsed: Int
-    let balanceAfter: Int
-    let createdAt: String
-
-    private enum CodingKeys: String, CodingKey {
-        case id
-        case videoTitle = "video_title"
-        case mode
-        case creditsUsed = "credits_used"
-        case balanceAfter = "balance_after"
-        case createdAt = "created_at"
-    }
-}
-
 struct CreditChargeRecord: Codable, Identifiable {
     let id: String
     let provider: String
