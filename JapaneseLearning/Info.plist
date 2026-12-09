@@ -11,6 +11,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>シャドーイング練習の音声を録音するために使用します。録音は端末内にのみ保存されます。</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

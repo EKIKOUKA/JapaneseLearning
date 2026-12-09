@@ -58,8 +58,11 @@ struct VideoListView: View {
                     .matchedTransitionSourceIfAvailable(id: "list-\(episode.id)", in: transitionNamespace)
                     .contextMenu {
                         Button("一覧から削除", systemImage: "trash", role: .destructive) {
-                            do { try podcastLibrary.remove(episode) }
-                            catch { podcastListError = error.localizedDescription }
+                            do {
+                                try podcastLibrary.remove(episode)
+                            } catch {
+                                podcastListError = error.localizedDescription
+                            }
                         }
                     }
                 }

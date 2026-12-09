@@ -177,6 +177,7 @@ struct VideoDetailsView: View {
                 toolbarHeader.padding(.top, podcastStatusBarHeight + 11)
             }
         }
+        .modifier(ShadowingRecordingSheetModifier(vm: playerVM))
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbarVisibility(.hidden, for: .navigationBar)
         .toolbarVisibility(.hidden, for: .tabBar)
@@ -248,16 +249,14 @@ struct VideoContentArea: View {
 
             ZStack {
                 if isPodcast {
-                    Color.black.overlay {
-                        if let podcastCover {
-                            Image(uiImage: podcastCover).resizable().scaledToFit()
-                        } else {
+                    if podcastCover == nil {
+                        Color.black.overlay {
                             Image(systemName: "waveform")
                                 .font(.largeTitle)
                                 .foregroundStyle(.white.opacity(0.7))
                         }
+                        .allowsHitTesting(false)
                     }
-                    .allowsHitTesting(false)
                 } else {
                     if let image = playerVM.playerNowPlaying.nowPlayingArtwork {
                         Image(uiImage: image)
@@ -274,7 +273,7 @@ struct VideoContentArea: View {
                 }
 
                 AVPlayerControllerView(
-                    controller: playerVM.nativePlayerController(for: videoID),
+                    player: playerVM.player,
                     usesPodcastArtwork: isPodcast,
                     podcastArtwork: podcastCover
                 )
@@ -639,6 +638,12 @@ private struct SubtitlesRowView: View, Equatable {
                 playerVM.showAIExplanation(line.text, mode: .sentence)
             } label: {
                 Label("AI 解説", systemImage: "sparkles")
+            }
+
+            Button {
+
+            } label: {
+                Label("学習メモに追加", systemImage: "plus")
             }
         }
     }

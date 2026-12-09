@@ -1,3 +1,10 @@
+//
+//  PodcastLibrary.swift
+//  JapaneseLearning
+//
+//  Created by 宇都宮　誠 on 2026/11/25.
+//
+
 import Foundation
 import Observation
 
@@ -34,7 +41,12 @@ final class PodcastLibrary {
     }
 
     func remove(_ episode: PodcastEpisode) throws {
-        try saveEpisodes(episodes.filter { $0.id != episode.id })
+        let remaining = episodes.filter { $0.id != episode.id }
+        for filename in transcriptFilenames(episode) {
+            try removeFile(at: filename)
+        }
+        try saveEpisodes(remaining)
+        LocalThumbnailStorage.removePodcastArtwork(for: episode, keeping: remaining)
     }
 
     func updatePlaybackProgress(for episodeID: String, currentTime: Double) {
@@ -51,15 +63,43 @@ final class PodcastLibrary {
     }
 
     func transcript(for episode: PodcastEpisode) throws -> PodcastTranscriptCache? {
-        try read(PodcastTranscriptCache.self, at: captionFilename(episode))
+        for filename in transcriptFilenames(episode) {
+            guard let cache = try read(PodcastTranscriptCache.self, at: filename) else { continue }
+            // 古い字幕のうち、単語単位の時刻情報がない区間だけ再生成する。
+            let windows = cache.windows.filter { _, lines in
+                lines.allSatisfy { $0.segments?.isEmpty == false }
+            }
+            let updated = PodcastTranscriptCache(duration: cache.duration, windows: windows)
+            if filename != captionFilename(episode) || windows.count != cache.windows.count {
+                try saveTranscript(updated, for: episode)
+            }
+            for legacy in transcriptFilenames(episode).dropFirst() {
+                try removeFile(at: legacy)
+            }
+            return updated
+        }
+        return nil
     }
 
     func saveTranscript(_ cache: PodcastTranscriptCache, for episode: PodcastEpisode) throws {
+        guard self.episode(id: episode.id) != nil else { throw CancellationError() }
         try write(cache, at: captionFilename(episode))
     }
 
     private func captionFilename(_ episode: PodcastEpisode) -> String {
-        "\(episode.id)-transcript-v2.json"
+        "\(episode.id)-transcript.json"
+    }
+
+    private func transcriptFilenames(_ episode: PodcastEpisode) -> [String] {
+        [captionFilename(episode), "\(episode.id)-transcript-v3.json", "\(episode.id)-transcript-v2.json", "\(episode.id)-transcript-v1.json"]
+    }
+
+    private func removeFile(at filename: String) throws {
+        do {
+            try FileManager.default.removeItem(at: directory.appending(path: filename))
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            return
+        }
     }
 
     private func saveEpisodes(_ updated: [PodcastEpisode]) throws {

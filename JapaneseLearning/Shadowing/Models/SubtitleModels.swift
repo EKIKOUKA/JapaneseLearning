@@ -45,13 +45,13 @@ struct CaptionLine: Identifiable, Equatable, Codable {
         case segments
     }
 
-    init(id: String, start: Double, end: Double, text: String) {
+    init(id: String, start: Double, end: Double, text: String, segments: [CaptionSegment]? = nil) {
         self.id = id
         self.start = start
         self.end = end
         self.text = text
         ruby = nil
-        segments = nil
+        self.segments = segments
         rubyRanges = []
     }
 

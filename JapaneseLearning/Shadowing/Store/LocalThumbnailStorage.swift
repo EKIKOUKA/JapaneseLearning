@@ -43,6 +43,11 @@ enum LocalThumbnailStorage {
         try data.write(to: url, options: .atomic)
     }
 
+    static func cachedArtwork(for episode: PodcastEpisode) -> UIImage? {
+        existingFileURL(for: episode.id).flatMap { UIImage(contentsOfFile: $0.path) }
+            ?? podcastArtwork(url: episode.artworkURL, fallbackURL: episode.showArtworkURL)
+    }
+
     static func podcastArtwork(url: URL?, fallbackURL: URL?) -> UIImage? {
         [url, fallbackURL].compactMap { $0 }.lazy.compactMap { url in
             existingFileURL(for: podcastArtworkID(url)).flatMap { UIImage(contentsOfFile: $0.path) }
@@ -67,6 +72,14 @@ enum LocalThumbnailStorage {
     private static func podcastArtworkID(_ url: URL) -> String {
         let digest = SHA256.hash(data: Data(url.absoluteString.utf8))
         return "podcast-artwork-" + digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func removePodcastArtwork(for episode: PodcastEpisode, keeping episodes: [PodcastEpisode]) {
+        remove(for: episode.id)
+        let retainedURLs = Set(episodes.flatMap { [$0.artworkURL, $0.showArtworkURL].compactMap { $0 } })
+        for url in Set([episode.artworkURL, episode.showArtworkURL].compactMap { $0 }) where !retainedURLs.contains(url) {
+            remove(for: podcastArtworkID(url))
+        }
     }
 
     static func remove(for videoID: String) {

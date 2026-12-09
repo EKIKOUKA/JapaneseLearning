@@ -16,22 +16,20 @@ struct VideoMiniPlayerView: View {
 
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
-    private var isExpanded: Bool {
-        placement == .expanded
-    }
-
     var body: some View {
         if let video = playerVM.currentVideoItem, playerVM.player.currentItem != nil {
             HStack(spacing: 0) {
-                if placement == .expanded || video.title.cleanedVideoTitle.textWidth < 155 {
-                    if let artwork = ThumbnailRemovingBlackBorders.image(for: video)  {
-                        Image(uiImage: artwork)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(height: 30)
-                            .clipShape(.rect(cornerRadius: 5))
-                            .padding(.trailing, 4)
-                    }
+                if placement == .expanded || video.title.cleanedVideoTitle.textWidth < 155,
+                   playerVM.playerNowPlaying.nowPlayingVideoID == video.id,
+                   let artwork = playerVM.playerNowPlaying.nowPlayingArtwork {
+                    let aspectRatio = artwork.size.width / max(1, artwork.size.height)
+                    Image(uiImage: artwork)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: min(54, max(1, 30 * aspectRatio)), height: 30)
+                        .clipShape(.rect(cornerRadius: 5))
+                        .padding(.trailing, 4)
+                        .accessibilityHidden(true)
                 }
 
                 Text(video.title.cleanedVideoTitle)
@@ -50,7 +48,7 @@ struct VideoMiniPlayerView: View {
                 }
                 .buttonStyle(PressScaleButtonStyle())
 
-                if isExpanded {
+                if placement == .expanded {
                     Button {
                         playerVM.seekForward()
                     } label: {

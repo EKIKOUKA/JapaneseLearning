@@ -101,10 +101,10 @@ struct CustomToolbarHeader: View {
                 Menu {
                     ControlGroup {
                         Button {
-                            playerVM.startPracticeTimingIfNeeded()
+                            playerVM.shadowingRecording.menuAction(playerVM)
                         } label: {
                             Label(
-                                playerVM.practiceStartedAt != nil ? "シャドーイング中..." : "シャドーイング開始",
+                                playerVM.practiceStartedAt != nil ? "シャドーイング終了" : "シャドーイング開始",
                                 systemImage: "livephoto.play"
                             )
                         }

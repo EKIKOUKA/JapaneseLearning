@@ -1,3 +1,10 @@
+//
+//  ApplePodcastCatalog.swift
+//  JapaneseLearning
+//
+//  Created by 宇都宮　誠 on 2026/11/25.
+//
+
 import Foundation
 
 enum ApplePodcastCatalog {

@@ -1,3 +1,10 @@
+//
+//  PodcastEpisodeDetails.swift
+//  JapaneseLearning
+//
+//  Created by 宇都宮　誠 on 2026/11/27.
+//
+
 import SwiftUI
 import UIKit
 import Foundation

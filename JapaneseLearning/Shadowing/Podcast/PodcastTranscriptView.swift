@@ -1,3 +1,10 @@
+//
+//  PodcastTranscriptView.swift
+//  JapaneseLearning
+//
+//  Created by 宇都宮　誠 on 2026/11/25.
+//
+
 import AVFoundation
 import SwiftUI
 
@@ -76,13 +83,15 @@ struct PodcastTranscriptView: View {
 
                 var updated = windows
                 updated[index] = rows.enumerated().compactMap { rowIndex, words -> CaptionLine? in
-                    guard let start = words.compactMap(\.start).first,
-                          let end = words.compactMap(\.end).last else { return nil }
+                    let segments = Self.captionSegments(from: words)
+                    guard let start = segments.map(\.start).min(),
+                          let end = segments.map(\.end).max() else { return nil }
                     return CaptionLine(
                         id: "podcast-\(index)-\(rowIndex)",
                         start: start,
                         end: end,
-                        text: words.map(\.text).joined()
+                        text: segments.map(\.text).joined(),
+                        segments: segments
                     )
                 }
                 try PodcastLibrary.shared.saveTranscript(
@@ -96,6 +105,23 @@ struct PodcastTranscriptView: View {
             errorMessage = error.localizedDescription
             print("[Podcast Speech] Failed: \(error)")
         }
+    }
+
+    private static func captionSegments(from words: [PodcastTimedWord]) -> [CaptionSegment] {
+        var segments: [CaptionSegment] = []
+        var leadingText = ""
+        for word in words {
+            if let start = word.start, let end = word.end, start.isFinite, end.isFinite, end > start {
+                segments.append(CaptionSegment(text: leadingText + word.text, start: start, end: end))
+                leadingText = ""
+            } else if let previous = segments.popLast() {
+                // Keep punctuation and spaces in the renderer's text without inventing timing.
+                segments.append(CaptionSegment(text: previous.text + word.text, start: previous.start, end: previous.end))
+            } else {
+                leadingText += word.text
+            }
+        }
+        return segments
     }
 
     private func publishCaptions() {

@@ -77,7 +77,14 @@ struct VideoDetailsFullScreenSheet: View {
     let dismissesToMiniPlayer: Bool
     let onDismiss: () -> Void
 
-    let podcastCover: UIImage?
+    private let cachedPodcastCover: UIImage?
+    private var podcastCover: UIImage? {
+        if playerVM.playerNowPlaying.nowPlayingVideoID == videoID,
+           let artwork = playerVM.playerNowPlaying.nowPlayingArtwork {
+            return artwork
+        }
+        return cachedPodcastCover
+    }
     @State private var dragOffset: CGFloat = 0
 
     init(videoID: String, dismissesToMiniPlayer: Bool, onDismiss: @escaping () -> Void) {
@@ -85,11 +92,9 @@ struct VideoDetailsFullScreenSheet: View {
         self.dismissesToMiniPlayer = dismissesToMiniPlayer
         self.onDismiss = onDismiss
         if let episode = PodcastLibrary.shared.episode(id: videoID) {
-            podcastCover = LocalThumbnailStorage.existingFileURL(for: videoID)
-                .flatMap { UIImage(contentsOfFile: $0.path) }
-                ?? LocalThumbnailStorage.podcastArtwork(url: episode.artworkURL, fallbackURL: episode.showArtworkURL)
+            cachedPodcastCover = LocalThumbnailStorage.cachedArtwork(for: episode)
         } else {
-            podcastCover = nil
+            cachedPodcastCover = nil
         }
     }
 

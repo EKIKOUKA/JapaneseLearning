@@ -16,26 +16,6 @@ import CoreMedia
 final class PlayerViewManager {
     // Core Components
     let player = AVPlayer()
-    @ObservationIgnored private var nativePlayerViewController: AVPlayerViewController?
-    @ObservationIgnored private var nativePlayerVideoID: String?
-
-    // 同じ動画の再表示では描画面を保持し、別動画へは操作 UI の状態を持ち越さない。
-    func nativePlayerController(for videoID: String) -> AVPlayerViewController {
-        if nativePlayerVideoID == videoID, let nativePlayerViewController {
-            return nativePlayerViewController
-        }
-
-        let controller = AVPlayerViewController()
-        controller.player = player
-        controller.view.backgroundColor = .clear
-        controller.showsPlaybackControls = true
-        controller.canStartPictureInPictureAutomaticallyFromInline = false
-        controller.updatesNowPlayingInfoCenter = false
-        controller.videoGravity = .resizeAspect
-        nativePlayerVideoID = videoID
-        nativePlayerViewController = controller
-        return controller
-    }
 
     private(set) var playerNowPlaying: PlayerNowPlaying!
     var videoStore: VideoStore!
@@ -84,6 +64,7 @@ final class PlayerViewManager {
 
     // 練習タイマー
     var practiceStartedAt: Date?
+    let shadowingRecording = ShadowingRecording()
 
     init() {
         playerNowPlaying = PlayerNowPlaying(playerManager: self)
@@ -99,6 +80,7 @@ final class PlayerViewManager {
 
     func startVideo(_ video: VideoItem) {
         let isDifferentVideo = currentVideoItem?.id != video.id
+        if isDifferentVideo { shadowingRecording.cancel(self) }
 
         // ミニプレイヤー等から現在再生中の同一動画を展開した場合は、
         // オーディオセッション再設定や状態再構築をスキップして高速復帰し、画面のちらつき・黒画面を防ぐ。
@@ -175,9 +157,12 @@ final class PlayerViewManager {
             playerNowPlaying.updateNowPlayingMetadata()
         }
 
-        if !isSameVideo,
-           let image = ThumbnailRemovingBlackBorders.image(for: video) {
-            playerNowPlaying.nowPlayingArtwork = image
+        if !isSameVideo {
+            if let episode = PodcastLibrary.shared.episode(id: video.id) {
+                playerNowPlaying.nowPlayingArtwork = LocalThumbnailStorage.cachedArtwork(for: episode)
+            } else {
+                playerNowPlaying.nowPlayingArtwork = ThumbnailRemovingBlackBorders.image(for: video)
+            }
             playerNowPlaying.updateNowPlayingMetadata()
         }
 
@@ -204,6 +189,14 @@ final class PlayerViewManager {
         if let episode = PodcastLibrary.shared.episode(id: videoItem.id) {
             setupPlayer(with: episode.audioURL, metersPodcastAudio: true)
             isProgressing = false
+            if playerNowPlaying.nowPlayingArtwork == nil,
+               let image = await LocalThumbnailStorage.loadPodcastArtwork(
+                   url: episode.artworkURL, fallbackURL: episode.showArtworkURL
+               ), currentVideoItem?.id == videoItem.id,
+               playerNowPlaying.nowPlayingVideoID == videoItem.id {
+                playerNowPlaying.nowPlayingArtwork = image
+                playerNowPlaying.updateNowPlayingMetadata()
+            }
             return
         }
 
@@ -282,6 +275,7 @@ final class PlayerViewManager {
                 guard self.player.currentItem != nil else { return }
                 let currentTime = self.playbackCurrentTime
                 guard currentTime.isFinite else { return }
+                guard !self.shadowingRecording.handlePlayback(currentTime, vm: self) else { return }
                 self.updatePlaybackLogic(currentTime)
             }
         }
@@ -635,6 +629,7 @@ final class PlayerViewManager {
             for await status in Observations({ player.timeControlStatus }) {
                 guard let self, !Task.isCancelled else { return }
 
+                self.shadowingRecording.playbackStateChanged(status, vm: self)
                 switch status {
                 case .playing:
                     self.isPlaying = true
@@ -668,7 +663,47 @@ final class PlayerViewManager {
         }
     }
 
+    // 練習開始時は通常の自動ジャンプを挟まず、選択した先頭行へ移動する。
+    // Preserve subtitles and playback state when rebuilding the audio pipeline.
+    func replaceItemForShadowing(_ old: AVPlayerItem) -> AVPlayerItem {
+        playerItemStatusTask?.cancel()
+        playerItemStatusTask = nil
+        let replacement = AVPlayerItem(asset: old.asset)
+        replacement.audioTimePitchAlgorithm = old.audioTimePitchAlgorithm
+        replacement.preferredForwardBufferDuration = old.preferredForwardBufferDuration
+        replacement.canUseNetworkResourcesForLiveStreamingWhilePaused = old.canUseNetworkResourcesForLiveStreamingWhilePaused
+        player.replaceCurrentItem(with: replacement)
+        return replacement
+    }
+
+    func selectShadowingCaption(_ line: CaptionLine) {
+        if let index = captions.firstIndex(where: { $0.id == line.id }) {
+            setCurrentCaption(index: index)
+        }
+    }
+
+    func seekToShadowingStart(_ line: CaptionLine) async -> Bool {
+        guard let item = player.currentItem,
+              let index = captions.firstIndex(where: { $0.id == line.id }) else { return false }
+        let requestID = UUID()
+        subtitleSeekID = requestID
+        isSeeking = true
+        currentCaptionHasStarted = false
+        player.pause()
+        let moved = await player.seek(
+            to: CMTime(seconds: line.start, preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        )
+        guard subtitleSeekID == requestID else { return false }
+        isSeeking = false
+        guard moved, player.currentItem === item else { return false }
+        setCurrentCaption(index: captions.firstIndex(where: { $0.id == line.id }) ?? index)
+        return true
+    }
+
     func playLine(_ line: CaptionLine, _ index: Int) async {
+        if await shadowingRecording.replaySelectedLine(line, vm: self) { return }
         guard captions.indices.contains(index), captions[index].id == line.id else { return }
         let requestID = UUID()
         subtitleSeekID = requestID
@@ -807,6 +842,7 @@ final class PlayerViewManager {
     }
 
     func resetPlayer() {
+        shadowingRecording.cancel(self)
         player.pause()
         player.cancelPendingPrerolls()
         player.currentItem?.cancelPendingSeeks()
