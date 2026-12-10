@@ -231,7 +231,6 @@ struct VideoContentArea: View {
 }
 
 // 実際のスクロール軌跡を、字幕行ごとに時間をずらして再現する。
-
 struct SubtitlesContentView: View {
     private struct VisibleCaptionRow: Identifiable {
         let index: Int

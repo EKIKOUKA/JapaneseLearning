@@ -120,7 +120,9 @@ struct MenuView: View {
             }
             .alert("アカウントを削除しますか？", isPresented: $showingDeleteConfirmation) {
                 Button("アカウントを削除", role: .destructive) {
-                    Task { await accountStore.deleteAccount() }
+                    Task {
+                        await accountStore.deleteAccount()
+                    }
                 }
 
                 Button("キャンセル", role: .cancel) {}
@@ -131,7 +133,9 @@ struct MenuView: View {
                 get: { accountStore.signInError != nil },
                 set: { if !$0 { accountStore.clearSignInError() } }
             )) {
-                Button("閉じる", role: .cancel) { accountStore.clearSignInError() }
+                Button("閉じる", role: .cancel) {
+                    accountStore.clearSignInError()
+                }
             } message: {
                 Text(accountStore.signInError ?? "")
             }
@@ -139,7 +143,9 @@ struct MenuView: View {
                 get: { accountStore.accountNotice != nil },
                 set: { if !$0 { accountStore.clearAccountNotice() } }
             )) {
-                Button("閉じる", role: .cancel) { accountStore.clearAccountNotice() }
+                Button("閉じる", role: .cancel) {
+                    accountStore.clearAccountNotice()
+                }
             } message: {
                 Text(accountStore.accountNotice ?? "")
             }

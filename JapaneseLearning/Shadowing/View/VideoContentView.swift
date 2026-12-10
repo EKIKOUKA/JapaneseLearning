@@ -36,10 +36,13 @@ struct VideoContentView: View {
                         let transitionSourceID = navigationStore.videoTransitionSourceID
 
                         videoPath.removeLast()
-                        Task { await playerVM.endVideo(videoID: id) }
+                        Task {
+                            await playerVM.endVideo(videoID: id)
+                        }
 
                         Task { @MainActor in
                             try? await Task.sleep(for: .seconds(1))
+                            
                             if navigationStore.videoTransitionSourceID == transitionSourceID {
                                 navigationStore.videoTransitionSourceID = nil
                             }

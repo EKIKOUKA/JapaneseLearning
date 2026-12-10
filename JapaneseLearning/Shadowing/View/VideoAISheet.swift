@@ -10,7 +10,6 @@ import SwiftUI
 struct VideoAISheet: View {
     let video: VideoItem
     let onCaptionsChanged: () async -> Void
-    @State private var mode: VideoAIMode = .segmentation
     @State private var quote: VideoAIQuote?
     @State private var job: VideoAIJob?
     @State private var versions: CaptionVersionsResponse?
@@ -37,11 +36,6 @@ struct VideoAISheet: View {
                 }
 
                 Section {
-                    Picker("処理方法", selection: $mode) {
-                        Text(VideoAIMode.segmentation.title).tag(VideoAIMode.segmentation)
-                        Text(VideoAIMode.transcription.title).tag(VideoAIMode.transcription)
-                    }
-                    
                     Button("料金を確認") {
                         Task {
                             await fetchQuote()
@@ -120,10 +114,11 @@ struct VideoAISheet: View {
         defer { busy = false }
 
         do {
-            var body = ["youtube_id": video.youtubeID, "mode": mode.rawValue]
-            if mode == .segmentation {
-                body["provider"] = settingsStore.AIProvider
-            }
+            let body = [
+                "youtube_id": video.youtubeID,
+                "mode": VideoAIMode.segmentation.rawValue,
+                "provider": settingsStore.AIProvider
+            ]
             quote = try await RequestAPI.postForResponse(
                 "video_ai/quote",
                 body: body,

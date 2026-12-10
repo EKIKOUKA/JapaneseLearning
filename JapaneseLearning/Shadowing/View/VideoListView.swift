@@ -20,8 +20,6 @@ struct VideoListView: View {
     @State private var showPlayListSheet: Bool = false
     @State private var selectedVideo: VideoItem?
     @State private var selectedCategoryID: String?
-    @State private var showingDeleteAlert: Bool = false
-    @State private var videoToDelete: VideoItem?
     @State private var categoryScrollPosition = ScrollPosition(idType: String.self)
     @State private var deleteToast: DeleteToastState?
     @State private var deleteToastID = UUID()
@@ -107,32 +105,19 @@ struct VideoListView: View {
                     )
                 }
             }
-            .refreshable { await videoStore.fetchVideos() }
+            .refreshable {
+                await videoStore.fetchVideos()
+            }
         }
         .alert("動画を追加できませんでした", isPresented: Binding(
             get: { videoStore.uploadError != nil },
             set: { if !$0 { videoStore.uploadError = nil } }
         )) {
-            Button("OK") { videoStore.uploadError = nil }
+            Button("OK") {
+                videoStore.uploadError = nil
+            }
         } message: {
             Text(videoStore.uploadError ?? "")
-        }
-        .alert("動画を削除しますか？", isPresented: $showingDeleteAlert) {
-            Button("キャンセル", role: .cancel) {
-                videoToDelete = nil
-            }
-
-            Button("削除", role: .destructive) {
-                guard let video = videoToDelete else { return }
-                videoToDelete = nil
-
-                performDelete(video)
-            }
-        } message: {
-            if let video = videoToDelete {
-                Text(video.title.cleanedVideoTitle)
-            }
-            Text("動画を削除します。この操作は取り消せません。")
         }
         .overlay {
             if let deleteToast {
@@ -309,6 +294,13 @@ struct VideoListView: View {
             } else {
                 ForEach(videos) { video in
                     videoCard(video)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                performDelete(video)
+                            } label: {
+                                Label("この動画を削除", systemImage: "trash")
+                            }
+                        }
                 }
                 .reorderableIfAvailable()
             }
@@ -343,18 +335,12 @@ struct VideoListView: View {
                 .onTapGesture {
                     onSelectVideo(video.id)
                 }
-                .onLongPressGesture(minimumDuration: 0.15) {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    videoToDelete = video
-                    showingDeleteAlert = true
-                }
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction {
                     onSelectVideo(video.id)
                 }
                 .accessibilityAction(named: Text("削除")) {
-                    videoToDelete = video
-                    showingDeleteAlert = true
+                    performDelete(video)
                 }
         }
     }

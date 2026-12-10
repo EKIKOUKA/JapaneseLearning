@@ -119,7 +119,7 @@ struct CustomToolbarHeader: View {
                     Button {
                         showVideoAI = true
                     } label: {
-                        Label("AIで字幕を再生成", systemImage: "sparkles")
+                        Label("AI で文を区切る", systemImage: "sparkles")
                         Text("クレジットを消費します")
                     }
                     .disabled(video == nil)

@@ -54,7 +54,7 @@ struct CaptionVersion: Decodable, Identifiable {
     var title: String {
         let label = VideoAIMode(rawValue: source)?.title ?? "元の字幕"
         guard source == "transcription", let model else { return label }
-        return "\(label)（\(model == "whisper-1" ? "Whisper" : "Gemini")）"
+        return model == "whisper-1" ? "\(label)（Whisper）" : label
     }
 }
 struct CaptionVersionsResponse: Decodable {

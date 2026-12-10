@@ -88,14 +88,13 @@ struct AddVideoSheetView: View {
                                     }
                                 }
                                 .swipeActions {
-                                    Button {
+                                    Button(role: .destructive) {
                                         Task {
                                             await store.deleteVideoPlaylist(videoList.id)
                                         }
                                     } label: {
                                         Image(systemName: "trash")
                                     }
-                                    .tint(.red)
                                 }
                             }
                             .opacity(store.videoListIsReady ? 1 : 0)

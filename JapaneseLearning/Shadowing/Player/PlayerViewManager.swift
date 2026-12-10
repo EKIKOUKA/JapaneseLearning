@@ -194,19 +194,21 @@ final class PlayerViewManager {
     // 入り口
     func loadVideoProcess(for videoItem: VideoItem) async {
         do {
-            let sources = try await videoStore.fetchVideoSources(videoItem.id)
             guard currentVideoItem?.id == videoItem.id else { return }
+            let sources = try await videoStore.fetchVideoSources(videoItem.id)
 
             self.setupPlayer(with: sources.url)
             self.isProgressing = false
 
-            Task { [weak self, videoItem, captionsURL = sources.captionsUrl] in
+            Task {
+                [weak self, videoItem, captionsURL = sources.captionsUrl] in
                 guard let self else { return }
 
                 await fetchAndApplyCaptions(videoID: videoItem.id, url: captionsURL)
             }
         } catch {
             guard currentVideoItem?.id == videoItem.id else { return }
+            
             isProgressing = true
             print("❌ 失敗: \(error.localizedDescription)")
         }
