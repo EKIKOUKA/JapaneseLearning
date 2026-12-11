@@ -59,7 +59,7 @@ struct MenuView: View {
                 if accountStore.isSignedIn {
                     Section("サポート") {
                         NavigationLink {
-
+                            FeedbackView()
                         } label: {
                             Label("ご意見・提案・要望", systemImage: "bubble.left")
                         }
