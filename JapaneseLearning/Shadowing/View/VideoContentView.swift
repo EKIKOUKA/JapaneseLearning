@@ -125,14 +125,8 @@ struct VideoDetailsFullScreenSheet: View {
         GeometryReader { geometry in
             let safeTop = max(geometry.safeAreaInsets.top, topSafeAreaInset)
 
-            let isPodcast = PodcastLibrary.shared.episode(id: videoID) != nil
-
             ZStack {
                 VStack(spacing: 0) {
-                    if !isPodcast {
-                        dragHandle(safeTop: safeTop)
-                    }
-
                     VideoDetailsView(
                         videoID: videoID,
                         podcastStatusBarHeight: safeTop,
@@ -149,18 +143,17 @@ struct VideoDetailsFullScreenSheet: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .top) {
-                    if isPodcast {
-                        dragHandle(safeTop: safeTop)
-                            .allowsHitTesting(false)
-                    }
+                    dragHandle(safeTop: safeTop)
+                        .allowsHitTesting(false)
                 }
                 .background {
                     videoCoverView(
-                        artwork: isPodcast ? podcastCover : playerVM.playerNowPlaying.nowPlayingArtwork,
+                        artwork: podcastCover,
                         sizeClass_regular: isRegular,
-                        usesNeutralFallback: isPodcast
+                        usesNeutralFallback: true
                     )
                     .ignoresSafeArea()
+                    .allowsHitTesting(false)
                 }
                 .clipShape(
                     UnevenRoundedRectangle(

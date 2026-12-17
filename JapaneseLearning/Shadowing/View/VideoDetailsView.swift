@@ -11,7 +11,6 @@ import AVKit
 struct VideoDetailsView: View {
     @Environment(AppleAccountStore.self) private var accountStore
     @Environment(SettingsStore.self) private var settingsStore
-    @Environment(VideoStore.self) private var videoStore
     @Environment(PlayerViewManager.self) private var playerVM
     @Environment(\.horizontalSizeClass) var sizeClass
 
@@ -21,7 +20,7 @@ struct VideoDetailsView: View {
     var onDismissDragChanged: (CGFloat) -> Void = { _ in }
     var onDismissDragEnded: (CGFloat, CGFloat) -> Void = { _, _ in }
     var video: VideoItem? {
-        podcast?.video ?? videoStore.videos.first { $0.id == videoID }
+        podcast?.video
     }
     @State private var showSettingSheet = false
     @State private var showDictionarySheet = false
@@ -29,16 +28,8 @@ struct VideoDetailsView: View {
     @State private var lastDragOffset: CGFloat = 0
 
     private var displayAspectRatio: CGFloat {
-        if podcast != nil {
-            guard let size = podcastCover?.size, size.width > 0, size.height > 0 else { return 1 }
-            return size.width / size.height
-        }
-
-        guard let ratio = video?.aspectRatio, ratio > 0 else {
-            return 16.0 / 9.0
-        }
-
-        return ratio
+        guard let size = podcastCover?.size, size.width > 0, size.height > 0 else { return 1 }
+        return size.width / size.height
     }
 
     private var podcast: PodcastEpisode? { PodcastLibrary.shared.episode(id: videoID) }
@@ -70,16 +61,13 @@ struct VideoDetailsView: View {
                         layout {
                             VideoContentArea(
                                 playerVM: playerVM,
-                                videoID: videoID,
-                                isPodcast: podcast != nil,
                                 podcastCover: podcastCover,
                                 drawerOffset: $drawerOffset,
                                 lastDragOffset: $lastDragOffset,
                                 maxDrawerOffset: currentVideoHeight,
                                 containerWidth: videoWidth,
                                 aspectRatio: displayAspectRatio,
-                                isLandscape: isLandscape,
-                                isPlayerReady: playerVM.currentVideoItem?.id == videoID && !playerVM.isVideoLoading
+                                isLandscape: isLandscape
                             )
                             .padding(.leading, videoLeadingInset)
                             .simultaneousGesture(
@@ -100,14 +88,6 @@ struct VideoDetailsView: View {
                                 PodcastTranscriptView(playerVM: playerVM, episode: podcast)
                                     .padding(.top, usesSideBySide ? floatingHeaderBottom :
                                         max(0, floatingHeaderBottom - (currentVideoHeight - drawerOffset)))
-                            } else if playerVM.isProgressing {
-                                Spacer()
-                                ProgressLoadingView()
-                                Spacer()
-                            } else if playerVM.currentLineID != nil {
-                                SubtitlesContentView(playerVM: playerVM)
-                            } else {
-                                Color.clear
                             }
                         }
 
@@ -117,7 +97,7 @@ struct VideoDetailsView: View {
                                 lastDragOffset: $lastDragOffset,
                                 maxDrawerOffset: currentVideoHeight
                             )
-                            .padding(.top, podcast == nil ? 0 : floatingHeaderBottom)
+                            .padding(.top, floatingHeaderBottom)
                         }
                     }
                 }
@@ -129,43 +109,22 @@ struct VideoDetailsView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if podcast == nil {
-                toolbarHeader
-            } else if podcastStatusBarHeight > 0 {
+            if podcastStatusBarHeight > 0 {
                 Color.clear.frame(height: podcastStatusBarHeight)
             }
         }
         .overlay(alignment: .top) {
-            if podcast != nil, podcastStatusBarHeight > 0, let podcastCover {
+            if podcastStatusBarHeight > 0, let podcastCover {
                 GeometryReader { geometry in
                     let width = geometry.size.width
                     let coverHeight = width / displayAspectRatio
                     let isPortrait = width <= geometry.size.height
                     if !isPortrait || drawerOffset < coverHeight {
-                        let blendHeight = isPortrait ? min(coverHeight * 0.1, coverHeight - drawerOffset) : 0
-                        let height = podcastStatusBarHeight + blendHeight
-
-                        PodcastArtworkEdge(
+                        ArtworkTopExtension(
                             image: Image(uiImage: podcastCover),
                             width: width,
-                            imageHeight: coverHeight,
-                            height: height,
-                            alignment: .top
+                            height: podcastStatusBarHeight
                         )
-                        .mask {
-                            if blendHeight > 0 {
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .black, location: podcastStatusBarHeight / height),
-                                        .init(color: .clear, location: 1)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            } else {
-                                Color.black
-                            }
-                        }
                     }
                 }
                 .allowsHitTesting(false)
@@ -227,8 +186,6 @@ struct VideoContentArea: View {
     @Environment(\.horizontalSizeClass) var sizeClass
     @Environment(SettingsStore.self) private var settingsStore
     let playerVM: PlayerViewManager
-    let videoID: String
-    let isPodcast: Bool
     let podcastCover: UIImage?
     @Binding var drawerOffset: CGFloat
     @Binding var lastDragOffset: CGFloat
@@ -236,50 +193,16 @@ struct VideoContentArea: View {
     let containerWidth: CGFloat
     let aspectRatio: CGFloat
     let isLandscape: Bool
-    let isPlayerReady: Bool
 
     var body: some View {
         let videoWidth = max(0, containerWidth)
         let baseHeight = max(0, videoWidth / aspectRatio)
 
         VStack(spacing: 0) {
-            if isLandscape && !isPodcast {
-                Spacer()
-            }
-
-            ZStack {
-                if isPodcast {
-                    if podcastCover == nil {
-                        Color.black.overlay {
-                            Image(systemName: "waveform")
-                                .font(.largeTitle)
-                                .foregroundStyle(.white.opacity(0.7))
-                        }
-                        .allowsHitTesting(false)
-                    }
-                } else {
-                    if let image = playerVM.playerNowPlaying.nowPlayingArtwork {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: videoWidth, height: baseHeight)
-                            .clipped()
-                            .opacity(drawerOffset >= maxDrawerOffset ? 0 : 1)
-                            .allowsHitTesting(false)
-                    } else {
-                        Color.black.opacity(0.1)
-                    }
-
-                }
-
-                AVPlayerControllerView(
-                    player: playerVM.player,
-                    usesPodcastArtwork: isPodcast,
-                    podcastArtwork: podcastCover
-                )
-                .opacity(isPodcast || isPlayerReady ? 1 : 0)
-                .animation(.easeInOut(duration: 1), value: isPlayerReady)
-            }
+            AVPlayerControllerView(
+                player: playerVM.player,
+                podcastArtwork: podcastCover
+            )
             .frame(width: videoWidth, height: baseHeight)
             .frame(
                 height: isLandscape ? baseHeight : max(0, baseHeight - drawerOffset),

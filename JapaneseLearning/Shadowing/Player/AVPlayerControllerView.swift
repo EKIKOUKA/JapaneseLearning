@@ -8,71 +8,65 @@
 import SwiftUI
 import AVKit
 
-private final class PodcastPlayerArtworkView: UIImageView {
-    private let fade: CAGradientLayer = {
-        let mask = CAGradientLayer()
-        mask.colors = [UIColor.black.cgColor, UIColor.black.cgColor,
-                       UIColor.clear.cgColor, UIColor.clear.cgColor]
-        mask.locations = [0, 0.5, 0.9, 1]
+private struct PodcastPlayerArtwork: View {
+    var image: UIImage? = nil
 
-        return mask
-    }()
-
-    var fadesArtwork = false {
-        didSet {
-            guard fadesArtwork != oldValue else { return }
-            layer.mask = fadesArtwork ? fade : nil
-            setNeedsLayout()
+    var body: some View {
+        GeometryReader { geometry in
+            if let image {
+                DetailArtworkCover(artwork: image, width: geometry.size.width, height: geometry.size.height)
+                    .id(image)
+            } else {
+                Color.black.overlay {
+                    Image(systemName: "waveform").foregroundStyle(.white)
+                }
+            }
         }
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        guard fadesArtwork else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        fade.frame = bounds
-        CATransaction.commit()
     }
 }
 
 @MainActor
 final class NativePlayerHostController: UIViewController {
     private(set) var embeddedPlayer: AVPlayerViewController?
-    private let artworkView = PodcastPlayerArtworkView()
-    private var showsPodcastArtwork = false
+    private let artworkHost = UIHostingController(rootView: PodcastPlayerArtwork())
     private var podcastArtwork: UIImage?
 
-    func updatePodcastArtwork(enabled: Bool, image: UIImage?) {
-        showsPodcastArtwork = enabled
-        podcastArtwork = enabled ? image : nil
-        guard enabled, let overlay = embeddedPlayer?.contentOverlayView else {
-            artworkView.removeFromSuperview()
-            artworkView.image = nil
+    func updatePodcastArtwork(image: UIImage?) {
+        if podcastArtwork !== image {
+            podcastArtwork = image
+            artworkHost.rootView = PodcastPlayerArtwork(image: image)
+        }
+        guard let player = embeddedPlayer, let overlay = player.contentOverlayView else {
+            detachArtwork()
             return
         }
-
-        if artworkView.superview !== overlay {
+        if artworkHost.parent !== player || artworkHost.view.superview !== overlay {
+            detachArtwork()
+            player.addChild(artworkHost)
+            let artworkView = artworkHost.view!
+            artworkView.backgroundColor = .clear
+            artworkHost.safeAreaRegions = []
             artworkView.frame = overlay.bounds
             artworkView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            artworkView.contentMode = .scaleAspectFit
-            artworkView.clipsToBounds = true
             artworkView.isUserInteractionEnabled = false
             artworkView.accessibilityElementsHidden = true
             overlay.addSubview(artworkView)
+            artworkHost.didMove(toParent: player)
         }
-        artworkView.image = image ?? UIImage(systemName: "waveform")?
-            .withTintColor(.white, renderingMode: .alwaysOriginal)
-        artworkView.contentMode = image == nil ? .center : .scaleAspectFit
-        artworkView.backgroundColor = image == nil ? .black : .clear
-        artworkView.fadesArtwork = image != nil
+    }
+
+    private func detachArtwork() {
+        guard artworkHost.parent != nil else { return }
+        artworkHost.willMove(toParent: nil)
+        artworkHost.view.removeFromSuperview()
+        artworkHost.removeFromParent()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if showsPodcastArtwork, let overlay = embeddedPlayer?.contentOverlayView,
-           artworkView.superview !== overlay {
-            updatePodcastArtwork(enabled: true, image: podcastArtwork)
+        if let overlay = embeddedPlayer?.contentOverlayView,
+           artworkHost.view.superview !== overlay {
+            updatePodcastArtwork(image: podcastArtwork)
         }
     }
 
@@ -86,7 +80,7 @@ final class NativePlayerHostController: UIViewController {
     }
 
     func detach() {
-        artworkView.removeFromSuperview()
+        detachArtwork()
         guard let player = embeddedPlayer else { return }
         if player.parent === self {
             player.willMove(toParent: nil)
@@ -100,7 +94,6 @@ final class NativePlayerHostController: UIViewController {
 // 再生状態は AVPlayer に保持し、表示用コントローラーは画面ごとに生成する。
 struct AVPlayerControllerView: UIViewControllerRepresentable {
     let player: AVPlayer
-    var usesPodcastArtwork = false
     var podcastArtwork: UIImage?
     @Environment(SettingsStore.self) private var settingsStore
 
@@ -115,14 +108,14 @@ struct AVPlayerControllerView: UIViewControllerRepresentable {
         let host = NativePlayerHostController()
         host.view.backgroundColor = .clear
         host.attach(controller)
-        host.updatePodcastArtwork(enabled: usesPodcastArtwork, image: podcastArtwork)
+        host.updatePodcastArtwork(image: podcastArtwork)
         controller.player?.allowsExternalPlayback = true
         controller.allowsPictureInPicturePlayback = settingsStore.videoAllowsPictureInPicturePlayback
         return host
     }
 
     func updateUIViewController(_ host: NativePlayerHostController, context: Context) {
-        host.updatePodcastArtwork(enabled: usesPodcastArtwork, image: podcastArtwork)
+        host.updatePodcastArtwork(image: podcastArtwork)
         host.embeddedPlayer?.allowsPictureInPicturePlayback = settingsStore.videoAllowsPictureInPicturePlayback
     }
 
