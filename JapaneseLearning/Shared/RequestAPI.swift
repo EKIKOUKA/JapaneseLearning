@@ -194,6 +194,37 @@ enum RequestAPI {
         }
     }
 
+    static func submitFeedback(category: String, message: String, jpeg: Data?) async throws {
+        try await reporting {
+            let boundary = UUID().uuidString
+            var body = Data()
+            func append(_ text: String) {
+                body.append(contentsOf: text.utf8)
+            }
+
+            for (name, value) in [("category", category), ("message", message)] {
+                append("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n")
+            }
+            
+            if let jpeg {
+                append("--\(boundary)\r\nContent-Disposition: form-data; name=\"image\"; filename=\"feedback.jpg\"\r\n")
+                append("Content-Type: image/jpeg\r\n\r\n")
+                body.append(jpeg)
+                append("\r\n")
+            }
+            append("--\(boundary)--\r\n")
+
+            var request = URLRequest(url: baseURL.deletingLastPathComponent().appending(path: "feedback"))
+            request.httpMethod = "POST"
+            request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+            try await authorize(&request, token: nil, required: true)
+
+            let (data, response) = try await URLSession.shared.data(for: request)
+            try response.validateHTTPStatus(data)
+        }
+    }
+
     // MARK: - POST (Raw Data)
     static func postRaw(
         _ path: String,
