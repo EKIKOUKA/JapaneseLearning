@@ -49,7 +49,6 @@ struct VideoContentView: View {
                 }
             }
         }
-        .background(Color.black)
         .onChange(of: navigationStore.quickActionTarget, initial: true) { _, target in
             guard let target, case .resumeVideo(let id) = target else { return }
 
