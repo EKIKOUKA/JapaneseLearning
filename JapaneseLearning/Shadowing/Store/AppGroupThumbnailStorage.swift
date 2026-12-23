@@ -31,34 +31,4 @@ enum AppGroupThumbnailStorage {
         }
         return url
     }
-
-    static func save(_ data: Data, for videoID: String) throws {
-        guard let url = fileURL(for: videoID) else {
-            throw CocoaError(.fileNoSuchFile)
-        }
-
-        try data.write(to: url, options: .atomic)
-    }
-
-    static func remove(for videoID: String) {
-        guard let url = fileURL(for: videoID) else { return }
-        try? FileManager.default.removeItem(at: url)
-    }
-
-    static func removeOrphanedThumbnails(keeping videoIDs: Set<String>) {
-        guard let directoryURL,
-              let files = try? FileManager.default.contentsOfDirectory(
-                at: directoryURL,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-              ) else {
-            return
-        }
-
-        for fileURL in files where fileURL.pathExtension.lowercased() == "jpg" {
-            let videoID = fileURL.deletingPathExtension().lastPathComponent
-            guard !videoIDs.contains(videoID) else { continue }
-            remove(for: videoID)
-        }
-    }
 }

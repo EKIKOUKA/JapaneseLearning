@@ -8,21 +8,6 @@
 import Foundation
 import UIKit
 
-struct PlaylistCategory: Codable, Hashable, Identifiable {
-    let id: String
-    let title: String
-    let sortOrder: Int
-    let playlistIDs: [String]
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case title
-        case sortOrder = "sort_order"
-        case playlistIDs = "playlist_ids"
-    }
-}
-
-
 // レスポンス
 enum VideoContentLanguage: String, Codable, CaseIterable {
     case ja
@@ -77,11 +62,4 @@ struct PracticeSessionPayload: Codable {
         case endedAt = "ended_at"
         case durationSeconds = "duration_seconds"
     }
-}
-
-
-struct VideoSubtitleSkipWords: Decodable {
-    let skipWithPreviousLines: [String]
-    let skipWithNextLines: [String]
-    var skipOnlyCurrentLine: [String]
 }

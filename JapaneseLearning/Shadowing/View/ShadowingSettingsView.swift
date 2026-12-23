@@ -47,12 +47,10 @@ struct ShadowingSettingsSheetView: View {
                     ColorPicker("字幕の色", selection: settingsStore.videoSubtitleFontColorBinding, supportsOpacity: true)
                 }
 
-                if playerVM == nil {
-                    Section(footer: Text("字幕のフォントを変更します。")) {
-                        Picker("フォント", selection: $settingsStoreBindable.videoSubtitleFontStyle) {
-                            ForEach(VideoSubtitleRubyFontStyle.allCases, id: \.self) { fontStyle in
-                                Text(fontStyle.displayName).tag(fontStyle)
-                            }
+                Section(footer: Text("字幕のフォントを変更します。")) {
+                    Picker("フォント", selection: $settingsStoreBindable.videoSubtitleFontStyle) {
+                        ForEach(VideoSubtitleRubyFontStyle.allCases, id: \.self) { fontStyle in
+                            Text(fontStyle.displayName).tag(fontStyle)
                         }
                     }
                 }

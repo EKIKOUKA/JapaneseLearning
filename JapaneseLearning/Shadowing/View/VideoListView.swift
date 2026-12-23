@@ -12,7 +12,6 @@ struct VideoListView: View {
 
     @Environment(\.transitionNamespace) private var transitionNamespace
     @Environment(PlayerViewManager.self) private var playerVM
-    @State private var showSettingSheet = false
     @State private var podcastLibrary = PodcastLibrary.shared
     @State private var showPodcastCatalog = false
     @State private var pendingPodcastID: String?
@@ -28,33 +27,50 @@ struct VideoListView: View {
         if !podcastLibrary.episodes.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(podcastLibrary.episodes) { episode in
-                    NavigationLink {
-                        PodcastEpisodeDetails(episode: episode) {
-                            onSelectVideo(episode.id)
-                        }
-                    } label: {
-                        PodcastEpisodeLabel(episode: episode, homeStyle: true)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(.plain)
-                    .overlayPreferenceValue(PodcastPlayButtonAnchor.self) { anchor in
-                        GeometryReader { geometry in
-                            if let anchor {
-                                let slot = geometry[anchor]
-                                PodcastEpisodePlayButton(
-                                    episode: episode,
-                                    isPlaying: playerVM.isPlaying && !playerVM.isVideoLoading
-                                        && playerVM.currentVideoItem?.id == episode.id,
-                                    audioMeter: playerVM.podcastAudioMeter
-                                ) {
-                                    onSelectVideo(episode.id)
+                    HStack(spacing: 14) {
+                        PodcastArtwork(url: episode.artworkURL, fallbackURL: episode.showArtworkURL, size: 96)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                if let date = episode.publishedDate {
+                                    Text(date.formatted(.dateTime.month(.defaultDigits).day()))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.secondary)
                                 }
-                                .position(x: slot.midX, y: slot.midY)
+
+                                Text(episode.title)
+                                    .font(.headline.weight(.semibold))
+                                    .lineLimit(2)
+                            }
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+
+                            PodcastEpisodePlayButton(
+                                episode: episode,
+                                compact: true,
+                                isPlaying: playerVM.isPlaying && !playerVM.isVideoLoading
+                                    && playerVM.currentVideoItem?.id == episode.id,
+                                audioMeter: playerVM.podcastAudioMeter
+                            ) {
+                                onSelectVideo(episode.id)
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .padding(12)
+                    .background {
+                        NavigationLink {
+                            PodcastEpisodeDetails(episode: episode, onPlay: playPodcast)
+                        } label: {
+                            Color.clear
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(episode.title)
+                    }
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                     .matchedTransitionSourceIfAvailable(id: "list-\(episode.id)", in: transitionNamespace)
                     .contextMenu {
                         Button("一覧から削除", systemImage: "trash", role: .destructive) {
@@ -94,12 +110,7 @@ struct VideoListView: View {
                 Button {
                     showPodcastCatalog = true
                 } label: {
-                    Label("Podcast を探す", systemImage: "waveform")
-                }
-                Button {
-                    showSettingSheet = true
-                } label: {
-                    Label("シャドーイング設定", systemImage: "ellipsis")
+                    Label("Podcast を探す", systemImage: "magnifyingglass")
                 }
             }
         }
@@ -123,14 +134,19 @@ struct VideoListView: View {
                 Text(podcastListError ?? "")
             }
         }
-        .sheet(isPresented: $showSettingSheet) {
-            ShadowingSettingsSheetView(playerVM: nil)
-                .presentationDetents([.medium, .large])
-        }
         .alert("Podcast", isPresented: podcastErrorPresented(inCatalog: false)) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(podcastListError ?? "")
+        }
+    }
+
+    private func playPodcast(_ episode: PodcastEpisode) {
+        do {
+            try podcastLibrary.add(episode)
+            onSelectVideo(episode.id)
+        } catch {
+            podcastListError = error.localizedDescription
         }
     }
 

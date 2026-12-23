@@ -160,25 +160,6 @@ struct CustomToolbarHeader: View {
     }
 }
 
-struct VideoControlView: View {
-    let playerVM: PlayerViewManager
-
-    var body: some View {
-        @Bindable var playerVM = playerVM
-
-        HStack {
-            PlaybackRateSliderView(
-                rateValue: $playerVM.tempRate,
-                minValue: 0.50,
-                maxValue: 1.50,
-                step: 0.05
-            ) { rate in
-                playerVM.setRate(rate)
-            }
-        }
-    }
-}
-
 struct VideoSubtitleFontSizeSliderView: View {
     @Environment(SettingsStore.self) private var settingsStore
     @State private var tempFontSize: Double = 1.0

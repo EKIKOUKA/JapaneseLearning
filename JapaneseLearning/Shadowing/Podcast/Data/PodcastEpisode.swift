@@ -23,6 +23,18 @@ struct PodcastEpisode: Codable, Hashable, Identifiable {
     var showSummary: String?
     var publishedDate: Date?
     var currentTime: Double?
+    var episodePageURL: URL?
+
+    var playbackProgress: CGFloat {
+        guard let duration = durationSeconds, duration.isFinite, duration > 0,
+              let currentTime, currentTime.isFinite else { return 0 }
+        return CGFloat(min(1, max(0, currentTime / duration)))
+    }
+
+    static func isApplePodcastsURL(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https" &&
+            url.host?.lowercased() == "podcasts.apple.com"
+    }
 
     var id: String {
         let bytes = SHA256.hash(data: Data(audioURL.absoluteString.utf8))

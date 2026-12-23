@@ -356,7 +356,7 @@ final class PlayerViewManager {
     func loadCaptions(videoID: String, captions: [CaptionLine]) {
         guard currentVideoItem?.id == videoID else { return }
 
-        self.captions = markIntroLines(captions)
+        self.captions = captions
         self.currentCaptionIndex = 0
         self.currentLineID = nil
         syncCaptionToCurrentPlayback()
@@ -783,50 +783,6 @@ final class PlayerViewManager {
             .filter { !$0.element.isSkip }
             .map { ($0.offset, $0.element) }
     }
-    private func markIntroLines(_ captions: [CaptionLine]) -> [CaptionLine] {
-        var result = captions
-
-        let skipWithPreviousLines = videoStore.videoSubtitleSkipWords?.skipWithPreviousLines
-        let skipWithNextLines = videoStore.videoSubtitleSkipWords?.skipWithNextLines
-        let skipOnlyCurrentLine = videoStore.videoSubtitleSkipWords?.skipOnlyCurrentLine
-
-        for index in result.indices {
-            let text = result[index].text
-                .lowercased()
-                .replacingOccurrences(of: " ", with: "")
-
-            if let skipWithPreviousLines, skipWithPreviousLines.contains(where: { text.contains($0) }) {
-                for offset in 0...3 {
-                    let target = index - offset
-
-                    if target >= 0 {
-                        result[target].isSkip = true
-                    }
-                }
-
-                continue
-            }
-
-            if let skipWithNextLines, skipWithNextLines.contains(where: { text.contains($0) }) {
-                for offset in 0...3 {
-                    let target = index + offset
-
-                    if target < result.count {
-                        result[target].isSkip = true
-                    }
-                }
-
-                continue
-            }
-
-            if let skipOnlyCurrentLine, skipOnlyCurrentLine.contains(where: { text.contains($0) }) {
-                result[index].isSkip = true
-            }
-        }
-
-        return result
-    }
-
     // 再生方式の切り替えと終了時に、登録済みの監視をまとめて解除する。
     private func clearPlaybackObservers() {
         subtitleSeekID = nil
